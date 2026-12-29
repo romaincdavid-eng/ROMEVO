@@ -340,10 +340,10 @@ const garB = s => S.done[s.id] || s.date < now() ? '' : `<div class="row"><butto
 function lapH(s) { // ce qui se passera sur la montre
   const L = lapPlan(s), X = s.bl.flatMap(b => b.s); if (!L.warm) return '';
   const each = X.some(L.each), end = X.some(L.end), t6 = s.test === 'six', dr = X.some(x => x.l === 'Ligne droite'), fly = s.type === 'fly';
-  return `<h3>Le bouton Lap sur ta montre</h3><ul class="lp">${each && !dr ? '' : '<li><b>Après l’échauffement :</b> la montre attend. Appuie quand tu es prêt.</li>'}${dr ? `<li><b>Lignes droites et marche :</b> tout s’enchaîne seul.</li>` : ''}${each ? `<li><b>${t6 ? 'Juste avant le test' : 'Avant chaque départ'} :</b> la montre attend. Mets-toi en place, appuie et pars.</li>` : '<li><b>Ensuite :</b> tout s’enchaîne seul, rien à toucher.</li>'}${fly ? '<li><b>Fin de l’élan :</b> appuie en entrant dans la zone lancée.</li>' : ''}${end ? '<li><b>À l’arrivée :</b> appuie encore. Le temps du tour est ton chrono, à noter dans ton retour.</li><li><b>Repos :</b> le décompte part seul, puis la montre t’attend.</li>' : each && !t6 ? '<li><b>Fin de la montée et retour :</b> la montre bipe et enchaîne seule.</li>' : ''}</ul><p class="mut">N’appuie pas sur Start : il met toute la séance en pause.</p>`;
+  return `<h3>Le bouton Lap sur ta montre</h3><ul class="lp">${each && !dr ? '' : '<li><b>Après l’échauffement :</b> la montre affiche « Prêt ? » et attend. Appuie quand tu veux continuer.</li>'}${dr ? `<li><b>Lignes droites et marche :</b> tout s’enchaîne seul.</li>` : ''}${each ? `<li><b>${t6 ? 'Juste avant le test' : 'Avant chaque départ'} :</b> la montre affiche « Prêt ? » et attend. Mets-toi en place, appuie et pars.</li>` : '<li><b>Ensuite :</b> tout s’enchaîne seul, rien à toucher.</li>'}${fly ? '<li><b>Fin de l’élan :</b> appuie en entrant dans la zone lancée.</li>' : ''}${end ? '<li><b>À l’arrivée :</b> appuie encore. Le temps du tour est ton chrono, à noter dans ton retour.</li><li><b>Repos :</b> le décompte part seul, puis « Prêt ? » revient et la montre t’attend.</li>' : each && !t6 ? '<li><b>Fin de la montée et retour :</b> la montre bipe et enchaîne seule.</li>' : ''}</ul><p class="mut">N’appuie pas sur Start : il met toute la séance en pause.</p>`;
 }
 function openIcu(id) {
-  const s = find(id), man = `<h3>Par copier-coller</h3><ol><li>Une seule fois : compte gratuit sur <a href="https://intervals.icu" target="_blank" rel="noopener">intervals.icu</a>, connecte Garmin Connect et coche l’envoi des séances planifiées.</li><li>Le ${fd(s.date)} dans son calendrier, ajoute une séance de course et colle ce texte.</li><li>Synchronise ta montre.</li></ol><button data-act="copy">Copier la séance</button><pre id="icu">${esc(toIcu(s, zs(s)))}</pre><h3>Dans Garmin Connect</h3><p>Entraînement, Créer un entraînement, Course à pied. Recopie les étapes. Là où tu dois appuyer sur Lap, choisis « Appui sur le bouton Lap » comme durée de l’étape.</p>${stepsH(s)}`;
+  const s = find(id), man = `<h3>Par copier-coller</h3><ol><li>Une seule fois : compte gratuit sur <a href="https://intervals.icu" target="_blank" rel="noopener">intervals.icu</a>, connecte Garmin Connect et coche l’envoi des séances planifiées.</li><li>Le ${fd(s.date)} dans son calendrier, ajoute une séance de course et colle ce texte.</li><li>Synchronise ta montre.</li></ol><button data-act="copy">Copier la séance</button><pre id="icu">${esc(toIcu(s, zs(s), FORMS[icu.f]))}</pre><h3>Dans Garmin Connect</h3><p>Entraînement, Créer un entraînement, Course à pied. Recopie les étapes. Là où tu dois appuyer sur Lap, choisis « Appui sur le bouton Lap » comme durée de l’étape.</p>${stepsH(s)}`;
   U.icu = id; $('db').innerHTML = `<div class="top"><h2>Vers ta montre Garmin</h2>${shut}</div><p class="mut">${esc(s.title)}, ${DN[dow(s.date)]} ${fd(s.date)}</p><div id="icb">${icuH()}</div>${lapH(s)}${SOLO ? more('Le faire manuellement', man) : man}<div class="row"><button data-s="${id}">Voir la séance</button></div>`; show();
 }
 
@@ -354,22 +354,27 @@ let icu = { key: '', sent: {}, err: '' };
 try { icu = { ...icu, ...JSON.parse(localStorage.getItem(IK)) }; } catch (e) {}
 const icuSave = () => { try { localStorage.setItem(IK, JSON.stringify(icu)); } catch (e) {} };
 async function icuCall(method, path, body) {
-  const go = h => fetch('https://intervals.icu/api/v1/athlete/0/' + path, { method, headers: { Authorization: 'Basic ' + btoa('API_KEY:' + icu.key), ...h }, body: JSON.stringify(body) });
+  const go = h => fetch('https://intervals.icu/api/v1/athlete/0/' + path, { method, cache: 'no-store', headers: { Authorization: 'Basic ' + btoa('API_KEY:' + icu.key), ...h }, ...(body ? { body: JSON.stringify(body) } : {}) });
   let q; try { q = await go({ 'Content-Type': 'application/json' }).catch(() => go({})); } catch (e) { throw Error(navigator.onLine === false ? 'Pas de réseau. Réessaie quand tu es connecté.' : 'intervals.icu est injoignable pour le moment. Réessaie plus tard, ou copie la séance à la main.'); }
   if (q.status === 401 || q.status === 403) throw Error('Clé refusée par intervals.icu. Vérifie qu’elle est copiée en entier.');
   if (!q.ok) throw Error(`intervals.icu a refusé l’envoi (erreur ${q.status}).`);
   return q.json().catch(() => null);
 }
 const extOf = s => 'romevo-' + (s.id[0] === 'x' ? '' : S.plan?.k + '-') + s.id; // même séance, même identifiant : un renvoi met à jour sans doublon
-const eventOf = s => ({ category: 'WORKOUT', type: 'Run', start_date_local: s.date + 'T00:00:00', name: s.title, description: toIcu(s, zs(s)) });
+const eventOf = (s, f = 0) => ({ category: 'WORKOUT', type: 'Run', start_date_local: s.date + 'T00:00:00', name: s.title, description: toIcu(s, zs(s), FORMS[f]) });
 const sentOf = s => icu.sent[extOf(s)];
-async function sendIcu(s) {
-  const k = extOf(s), e = eventOf(s), was = icu.sent[k]?.id; icu.err = '';
+async function sendIcu(s) { // on relit ce qu'intervals.icu a compris ; si un nom ou un appui est mal lu, on renvoie sous une forme plus simple
+  const k = extOf(s), h = JSON.stringify(eventOf(s)); icu.err = '';
   try {
-    const res = await icuCall('POST', 'events/bulk?upsert=true', [{ ...e, external_id: k }]), id = (Array.isArray(res) ? res[0] : res)?.id;
-    icu.sent[k] = { id, h: JSON.stringify(e), d: s.date }; icuSave();
-    if (was && id && was !== id) await icuCall('PUT', 'events/bulk-delete', [{ id: was }]);
-  } catch (x) { icu.err = x.message; }
+    for (let f = icu.f ?? 0; f < FORMS.length; f++) {
+      const was = icu.sent[k]?.id, res = await icuCall('POST', 'events/bulk?upsert=true', [{ ...eventOf(s, f), external_id: k }]); let ev = Array.isArray(res) ? res[0] : res; const id = ev?.id;
+      icu.sent[k] = { id, h, d: s.date }; icuSave();
+      if (was && id && was !== id) await icuCall('PUT', 'events/bulk-delete', [{ id: was }]);
+      if (!ev?.workout_doc?.steps && id) ev = await icuCall('GET', 'events/' + id).catch(() => null);
+      const got = icuRead(ev?.workout_doc), ok = icuOk(s, zs(s), FORMS[f], ev?.workout_doc); icu.sent[k].n = [...new Set(got.map(x => x.text || '?'))]; icu.sent[k].ok = ok;
+      if (ok) { icu.f = f; break; } if (!got.length) f = Math.max(f, FORMS.length - 2); // rien à relire : forme la plus sûre
+    }
+  } catch (x) { icu.err = x.message; if (icu.sent[k] && !icu.sent[k].ok) icu.sent[k].h = ''; }
   if (icu.err.startsWith('Clé')) icu.key = ''; icuSave();
 }
 async function dropIcu(s) {
@@ -382,7 +387,7 @@ function icuH() {
   const s = find(U.icu), al = `<p role="alert">${esc(icu.err)}</p>`; if (!s) return '';
   if (!icu.key) return `<h3>Envoi direct</h3><p>Une seule fois, relie ROMEVO à intervals.icu. Ensuite, un seul bouton suffira.</p><ol><li>Ouvre les <a href="https://intervals.icu/settings" target="_blank" rel="noopener">paramètres d’intervals.icu</a>.</li><li>Tout en bas, dans la partie développeur, affiche ta clé API et copie-la.</li><li>Colle-la ici.</li></ol>${inp('xkey', 'Clé API', '', 'type="password" autocomplete="off" autocapitalize="off" spellcheck="false"')}<p class="mut">Elle donne accès à ton compte intervals.icu : ne la partage pas. Elle reste dans ce téléphone.</p>${al}<button class="go w" data-act="icuon">Relier et envoyer cette séance</button>`;
   const x = sentOf(s), same = x?.h === JSON.stringify(eventOf(s)), soon = diffD(now(), s.date) < 7;
-  return `<h3>Envoi direct</h3><p>${!x ? `Seule cette séance part dans intervals.icu, le jour prévu : ${DN[dow(s.date)]} ${fd(s.date)}` : same ? `<b>Envoyée, le ${fd(s.date)} dans intervals.icu.</b> ${soon ? 'Synchronise ta montre avec Garmin Connect.' : 'Garmin la recevra environ une semaine avant.'}` : '<b>La séance a changé depuis l’envoi.</b> Renvoie-la pour mettre à jour la même, sans doublon.'}</p>${al}<button class="go w" data-act="icugo">${!x ? 'Envoyer cette séance' : same ? 'Renvoyer' : 'Mettre à jour'}</button><div class="row">${x ? '<button data-act="icudel">Retirer d’intervals.icu</button>' : ''}<button data-act="icuoff">Changer de clé</button></div>`;
+  return `<h3>Envoi direct</h3><p>${!x ? `Seule cette séance part dans intervals.icu, le jour prévu : ${DN[dow(s.date)]} ${fd(s.date)}` : same ? `<b>Envoyée, le ${fd(s.date)} dans intervals.icu.</b> ${soon ? 'Synchronise ta montre avec Garmin Connect.' : 'Garmin la recevra environ une semaine avant.'}` : '<b>La séance a changé depuis l’envoi.</b> Renvoie-la pour mettre à jour la même, sans doublon.'}</p>${same && x.n?.length ? `<p class="mut">Étapes sur la montre : ${esc(x.n.join(', '))}.</p>` : ''}${same && !x.ok ? '<p class="msg">intervals.icu a peut-être mal lu certaines étapes. Vérifie la séance sur ta montre avant de partir.</p>' : ''}${al}<button class="go w" data-act="icugo">${!x ? 'Envoyer cette séance' : same ? 'Renvoyer' : 'Mettre à jour'}</button><div class="row">${x ? '<button data-act="icudel">Retirer d’intervals.icu</button>' : ''}<button data-act="icuoff">Changer de clé</button></div>`;
 }
 const icuDo = async (b, t, f) => { b.disabled = true; b.textContent = t; const s = find(U.icu); if (s) await f(s); render(); if ($('icb')) $('icb').innerHTML = icuH(); };
 async function copy(t, b) { try { await navigator.clipboard.writeText(t); b.textContent = 'Copié'; } catch (e) { b.textContent = 'Copie bloquée : sélectionne le texte'; } }

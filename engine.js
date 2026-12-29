@@ -308,9 +308,22 @@ function lapPlan(s) { // each : appui avant chaque départ ; end : appui aussi �
   return { warm: true, each, end };
 }
 const hm = d => (d >= 60 ? Math.floor(d / 60) + 'm' : '') + (d % 60 ? d % 60 + 's' : '');
-function toIcu(s, z) { // les chiffres d'un nom d'étape seraient lus comme une durée : distances en toutes lettres
-  const L = lapPlan(s), wait = '- Press lap En place 30s 20:00-15:00/km Pace intensity=rest';
-  const ln = x => { const lap = L.end(x), t = lap ? hm(Math.round(x.m / 1000 * mid(z[x.z]))) : x.m ? +(x.m / 1000).toFixed(3) + 'km' : hm(x.d), l = x.l.replace(/[\d,]/g, ''), w = lap && enLettres[x.m], n = w ? w[0].toUpperCase() + w.slice(1) + ' mètres ' + l[0].toLowerCase() + l.slice(1) : l; return (L.each(x) ? wait + '\n' : '') + `- ${lap ? 'Press lap ' : ''}${n} ${t} ${mmss(z[x.z][1])}-${mmss(z[x.z][0])}/km Pace${'JWX'.includes(x.z) && x.l !== 'Retour au calme' ? ' intensity=rest' : ''}`; };
-  return s.bl.map((b, i) => (L.warm && i === 1 && !L.each(b.s[0]) ? wait + '\n\n' : '') + (b.n > 1 ? b.n + 'x\n' : '') + b.s.map(ln).join('\n')).join('\n\n') + '\n';
+// Noms affichés sur la montre : le plus court possible, le cadran est petit
+const COURT = { 'Sprint départ arrêté': 'Sprint', 'Sprint chronométré': 'Sprint', 'Sprint contrôlé': 'Sprint', 'Élan progressif': 'Élan', 'Lancé à fond': 'Lancé', 'Allure objectif': 'Allure', 'Côte à fond': 'Côte', 'Côte soutenue': 'Côte', 'Descente en marchant': 'Descente', 'Descente en trottinant': 'Descente', 'Test à fond, régulier': 'Test à fond', 'Retour au calme': 'Retour calme', 'Récupération': 'Récup' };
+// Façons d'écrire la séance, de la plus lisible à la plus sûre. suf : « press lap » en fin de ligne, donc absent du nom ; dig : « 30 m » en chiffres ; bare : pas d'allure cible à l'arrêt ni en sprint
+const FORMS = [{ suf: 1, dig: 1, bare: 1 }, { suf: 1, dig: 1 }, { suf: 1 }, { dig: 1 }, {}];
+function icuSteps(s, z, f) { // blocs d'étapes telles que la montre doit les recevoir : nom, durée ou distance, appui sur Lap
+  const L = lapPlan(s), W = { n: 'Prêt ?', d: 30, lap: 1, p: f.bare ? '' : '20:00-15:00/km Pace', rest: 1 };
+  const one = x => { const lap = +L.end(x), c = lap && x.l === 'Soutenu' ? 'Vite' : COURT[x.l] || x.l, m = lap ? (f.dig ? x.m + ' m' : enLettres[x.m] || '') : ''; return [...(L.each(x) ? [W] : []), { n: (c + ' ' + m).trim(), lap, ...(lap ? { d: Math.round(x.m / 1000 * mid(z[x.z])) } : x.m ? { m: x.m } : { d: x.d }), p: f.bare && 'XWSA'.includes(x.z) ? '' : `${mmss(z[x.z][1])}-${mmss(z[x.z][0])}/km Pace`, rest: +('JWX'.includes(x.z) && x.l !== 'Retour au calme') }]; };
+  return s.bl.flatMap((b, i) => [...(L.warm && i === 1 && !L.each(b.s[0]) ? [{ n: 1, s: [W] }] : []), { n: b.n, s: b.s.flatMap(one) }]);
 }
-if (typeof module !== 'undefined') module.exports = { testAt, testFirst, midW, verdict, growPlan, growth, rise, gain, workout, easy, layout, tst, level, lastBy, sprint60, minWeeks, FAM, HI, mid, clamp, lerp, diffD, stepS, stepM, testVdot, forecast, GOALS, TESTS, build, guards, zones, level, v6, raceTime, vdotOf, lapPlan, toIcu, hms, mmss, dist, dur, addD, dow, monday, ZN };
+function toIcu(s, z, f = FORMS[FORMS.length - 1]) {
+  const ln = x => ['-', x.lap && !f.suf ? 'Press lap' : '', x.n, x.m ? +(x.m / 1000).toFixed(3) + 'km' : hm(x.d), x.p, x.rest ? 'intensity=rest' : '', x.lap && f.suf ? 'press lap' : ''].filter(Boolean).join(' ');
+  return icuSteps(s, z, f).map(b => (b.n > 1 ? b.n + 'x\n' : '') + b.s.map(ln).join('\n')).join('\n\n') + '\n';
+}
+function icuRead(doc) { const o = [], go = a => (a || []).forEach(x => x.steps ? go(x.steps) : o.push(x)); go(doc?.steps); return o; } // ce qu'intervals.icu a compris
+function icuOk(s, z, f, doc) { // même nombre d'étapes, mêmes noms, mêmes durées, et attente du bouton là où il faut
+  const want = icuSteps(s, z, f).flatMap(b => b.s), got = icuRead(doc), t = x => String(x || '').replace(f.suf ? /^$/ : /press lap/i, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return want.length === got.length && want.every((w, i) => t(got[i].text) === t(w.n) && !!got[i].until_lap_press === !!w.lap && (w.m ? got[i].distance > 0 : Math.abs(got[i].duration - w.d) < 1.5));
+}
+if (typeof module !== 'undefined') module.exports = { testAt, testFirst, midW, verdict, growPlan, growth, rise, gain, workout, easy, layout, tst, level, lastBy, sprint60, minWeeks, FAM, HI, mid, clamp, lerp, diffD, stepS, stepM, testVdot, forecast, GOALS, TESTS, build, guards, zones, level, v6, raceTime, vdotOf, lapPlan, toIcu, FORMS, icuSteps, icuRead, icuOk, hms, mmss, dist, dur, addD, dow, monday, ZN };
