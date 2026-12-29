@@ -39,7 +39,7 @@ function vmBox(x, id, key) {
   const say = !q ? '' : q > 1.03 ? 'Au-dessus de ce que ta VMA laissait prévoir. Elle était sans doute sous-estimée : refais un test.' : q > .97 ? 'Course à fond, au niveau de ta VMA du moment.' : q > .91 ? 'Effort soutenu, il te restait un peu de marge.' : q > .8 ? 'Allure modérée, loin de ton maximum.' : 'Allure de footing pour ton niveau du moment.';
   return `<div class="vd"><p>Tu as couru à</p><div class="big">${Math.round(w.p * 100)} %</div><p>de ta VMA du moment (${fr(w.v)} km/h, ${TESTS[w.t].n} du ${fd(w.d, 1)}).</p>${say ? `<p><b>${say}</b></p><p class="mut">Repère : à fond sur cette distance, avec cette VMA, tu tiendrais environ ${Math.round(mx * 100)} %, soit ${clock(best)}.${m > 15000 ? ' Sur semi et marathon, ce repère est optimiste sans gros volume d’entraînement.' : ''}</p>` : ''}${x.fc && w.hm ? `<p>Cœur : ${x.fc} bpm de moyenne, soit ${Math.round(x.fc / w.hm * 100)} % de ta FC max.</p>` : ''}${gap > 60 ? `<p class="mut">Ce test est à ${gap} jours de la course : pourcentage indicatif.</p>` : ''}${newer && key ? `<p class="mut">Un test plus proche existe, du ${fd(t.date, 1)}.</p><button data-vm="${key}">Recalculer avec ce test</button>` : ''}</div>`;
 }
-function save() { if (S.plan) S.plan.k ||= uid(); autoIcu(); freeze(); S.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} clearTimeout(timer); timer = setTimeout(push, 700); }
+function save() { if (S.plan) S.plan.k ||= uid(); freeze(); S.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} clearTimeout(timer); timer = setTimeout(push, 700); }
 
 // ---------- Lecture et écriture des temps ----------
 function pT(v, dec) { // "1:52", "1'52", "152" -> 112 ; "8,4" -> 8.4
@@ -336,53 +336,50 @@ function openLib(t) {
   const L = level(S.tests, 2000, now()) || 25, s = make(t, .4, zones(S.tests, now(), S.adj), { lim: 75, cap: 99, vma: v6(L), km: t === 'long' ? Math.max(6, from0().longest) : 5 }); U.lib = s;
   $('db').innerHTML = `<div class="top"><h2>${TN[t]}</h2>${shut}</div>${sFigs(s)}${prof(s)}${detail(s)}<div class="g2">${inp('xld', 'Date', now(), 'type="date"')}<button class="go" data-act="addlib">Ajouter</button></div><p id="lerr" role="alert"></p><button data-act="fav" data-t="${t}">${S.fav.includes(t) ? 'Retirer des favoris' : 'Mettre en favori'}</button>`; show();
 }
-const garB = s => S.done[s.id] || s.date < now() ? '' : `<div class="row"><button class="gh" data-icu="${s.id}">Garmin</button></div>`;
+const garB = s => S.done[s.id] || s.date < now() ? '' : `<div class="row"><button class="gh" data-icu="${s.id}">Garmin${SOLO && sentOf(s) ? ' : envoyée' : ''}</button></div>`;
 function openIcu(id) {
   const s = find(id), man = `<h3>Par copier-coller</h3><ol><li>Une seule fois : compte gratuit sur <a href="https://intervals.icu" target="_blank" rel="noopener">intervals.icu</a>, connecte Garmin Connect et coche l’envoi des séances planifiées.</li><li>Le ${fd(s.date)} dans son calendrier, ajoute une séance de course et colle ce texte.</li><li>Synchronise ta montre.</li></ol><button data-act="copy">Copier la séance</button><pre id="icu">${esc(toIcu(s, zs(s)))}</pre><h3>Dans Garmin Connect</h3><p>Entraînement, Créer un entraînement, Course à pied. Recopie les étapes :</p>${stepsH(s)}`;
-  U.icu = id; $('db').innerHTML = `<div class="top"><h2>Vers ta montre Garmin</h2>${shut}</div><p class="mut">${esc(s.title)}, ${DN[dow(s.date)]} ${fd(s.date)}</p><div id="icb">${icuH()}</div>${SOLO ? more('Le faire à la main', man) : man}<div class="row"><button data-s="${id}">Voir la séance</button></div>`; show();
+  U.icu = id; $('db').innerHTML = `<div class="top"><h2>Vers ta montre Garmin</h2>${shut}</div><p class="mut">${esc(s.title)}, ${DN[dow(s.date)]} ${fd(s.date)}</p><div id="icb">${icuH()}</div>${SOLO ? more('Le faire manuellement', man) : man}<div class="row"><button data-s="${id}">Voir la séance</button></div>`; show();
 }
 
-// ---------- Envoi automatique vers Intervals.icu ----------
+// ---------- Envoi d'une séance vers Intervals.icu, à la demande ----------
 // La clé reste dans ce téléphone : hors de S, donc jamais dans les copies de sauvegarde ni la synchro.
-const IK = 'romevo-icu', AHEAD = 14;
-let icu = { key: '', sent: {}, at: 0, err: '' }, icuT, icuP = null;
+const IK = 'romevo-icu';
+let icu = { key: '', sent: {}, err: '' };
 try { icu = { ...icu, ...JSON.parse(localStorage.getItem(IK)) }; } catch (e) {}
 const icuSave = () => { try { localStorage.setItem(IK, JSON.stringify(icu)); } catch (e) {} };
-const autoIcu = () => { if (SOLO && icu.key) { clearTimeout(icuT); icuT = setTimeout(syncIcu, 2500); } };
 async function icuCall(method, path, body) {
   const go = h => fetch('https://intervals.icu/api/v1/athlete/0/' + path, { method, headers: { Authorization: 'Basic ' + btoa('API_KEY:' + icu.key), ...h }, body: JSON.stringify(body) });
-  let q; try { q = await go({ 'Content-Type': 'application/json' }).catch(() => go({})); } catch (e) { throw Error(navigator.onLine === false ? 'Pas de réseau : je réessaierai à la prochaine ouverture.' : 'intervals.icu est injoignable pour le moment. Réessaie plus tard, ou copie la séance à la main.'); }
+  let q; try { q = await go({ 'Content-Type': 'application/json' }).catch(() => go({})); } catch (e) { throw Error(navigator.onLine === false ? 'Pas de réseau. Réessaie quand tu es connecté.' : 'intervals.icu est injoignable pour le moment. Réessaie plus tard, ou copie la séance à la main.'); }
   if (q.status === 401 || q.status === 403) throw Error('Clé refusée par intervals.icu. Vérifie qu’elle est copiée en entier.');
   if (!q.ok) throw Error(`intervals.icu a refusé l’envoi (erreur ${q.status}).`);
   return q.json().catch(() => null);
 }
-function icuWant() { // séances à venir des 14 prochains jours
-  const t = now(), end = addD(t, AHEAD); if (S.pause) return {};
-  return Object.fromEntries(all().filter(s => !S.done[s.id] && s.date >= t && s.date <= end).map(s => ['romevo-' + (s.id[0] === 'x' ? '' : S.plan?.k + '-') + s.id, { category: 'WORKOUT', type: 'Run', start_date_local: s.date + 'T00:00:00', name: s.title, description: toIcu(s, zs(s)) }]));
+const extOf = s => 'romevo-' + (s.id[0] === 'x' ? '' : S.plan?.k + '-') + s.id; // même séance, même identifiant : un renvoi met à jour sans doublon
+const eventOf = s => ({ category: 'WORKOUT', type: 'Run', start_date_local: s.date + 'T00:00:00', name: s.title, description: toIcu(s, zs(s)) });
+const sentOf = s => icu.sent[extOf(s)];
+async function sendIcu(s) {
+  const k = extOf(s), e = eventOf(s), was = icu.sent[k]?.id; icu.err = '';
+  try {
+    const res = await icuCall('POST', 'events/bulk?upsert=true', [{ ...e, external_id: k }]), id = (Array.isArray(res) ? res[0] : res)?.id;
+    icu.sent[k] = { id, h: JSON.stringify(e), d: s.date }; icuSave();
+    if (was && id && was !== id) await icuCall('PUT', 'events/bulk-delete', [{ id: was }]);
+  } catch (x) { icu.err = x.message; }
+  if (icu.err.startsWith('Clé')) icu.key = ''; icuSave();
 }
-function syncIcu() { // un seul envoi à la fois ; seulement ce qui a changé
-  clearTimeout(icuT); return icuP = (icuP || Promise.resolve()).then(async () => {
-    if (!icu.key) return;
-    try {
-      const want = icuWant(), t = now(), did = new Set(Object.keys(S.done)), sent = icu.sent;
-      const put = Object.entries(want).filter(([k, e]) => sent[k]?.h !== JSON.stringify(e)), old = [];
-      for (const k in sent) if (!want[k]) { if (sent[k].d >= t && !did.has(sent[k].s)) old.push([k, sent[k].id]); else delete sent[k]; }
-      if (put.length) {
-        const res = await icuCall('POST', 'events/bulk?upsert=true', put.map(([k, e]) => ({ ...e, external_id: k })));
-        put.forEach(([k, e], i) => { const id = (Array.isArray(res) && (res.find(x => x.external_id === k) || res[i]))?.id, was = sent[k]?.id; if (was && id && was !== id) old.push(['', was]); sent[k] = { id, h: JSON.stringify(e), d: e.start_date_local.slice(0, 10), s: k.replace(/^romevo-/, '').replace(S.plan?.k + '-', '') }; }); icuSave();
-      }
-      if (old.length) { await icuCall('PUT', 'events/bulk-delete', old.map(([k, id]) => id ? { id } : { external_id: k })); old.forEach(([k]) => k && delete sent[k]); }
-      icu.at = Date.now(); icu.err = '';
-    } catch (e) { icu.err = e.message; }
-    icuSave(); if ($('icb')) $('icb').innerHTML = icuH();
-  });
+async function dropIcu(s) {
+  const k = extOf(s), x = icu.sent[k]; icu.err = ''; if (!x) return;
+  try { await icuCall('PUT', 'events/bulk-delete', [x.id ? { id: x.id } : { external_id: k }]); delete icu.sent[k]; } catch (e) { icu.err = e.message; }
+  icuSave();
 }
 function icuH() {
-  if (!SOLO) return '<p>L’envoi automatique marche seulement dans ROMEVO installée sur ton iPhone. Ici, copie la séance.</p>';
-  if (!icu.key) return `<h3>Envoi automatique</h3><p>À régler une seule fois. Ensuite, tes séances des ${AHEAD} prochains jours partent toutes seules, et se corrigent si le programme change.</p><ol><li>Ouvre les <a href="https://intervals.icu/settings" target="_blank" rel="noopener">paramètres d’intervals.icu</a>.</li><li>Tout en bas, dans la partie développeur, affiche ta clé API et copie-la.</li><li>Colle-la ici.</li></ol>${inp('xkey', 'Clé API', '', 'type="password" autocomplete="off" autocapitalize="off" spellcheck="false"')}<p class="mut">Elle donne accès à ton compte intervals.icu : ne la partage pas. Elle reste dans ce téléphone.</p><p role="alert">${esc(icu.err)}</p><button class="go w" data-act="icuon">Activer l’envoi automatique</button>`;
-  const L = Object.values(icu.sent).filter(x => x.d >= now()), me = Object.values(icu.sent).find(x => x.s === U.icu), f = find(U.icu), far = f && f.date > addD(now(), AHEAD);
-  return `<h3>Envoi automatique activé</h3><p>${me ? '<b>Cette séance est dans intervals.icu.</b> ' : far ? `Cette séance partira toute seule à partir du ${fd(addD(f.date, -AHEAD))}. ` : ''}${L.length} séance${L.length > 1 ? 's' : ''} à venir envoyée${L.length > 1 ? 's' : ''}${icu.at ? `, vérifié le ${new Date(icu.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}.</p><p class="mut">intervals.icu les transmet à Garmin environ une semaine avant. Synchronise ta montre la veille.</p><p role="alert">${esc(icu.err)}</p><div class="row"><button class="go" data-act="icugo">Envoyer maintenant</button><button data-act="icuoff">Désactiver</button></div>`;
+  if (!SOLO) return '<p>L’envoi direct marche seulement dans ROMEVO installée sur ton iPhone. Ici, copie la séance.</p>';
+  const s = find(U.icu), al = `<p role="alert">${esc(icu.err)}</p>`; if (!s) return '';
+  if (!icu.key) return `<h3>Envoi direct</h3><p>Une seule fois, relie ROMEVO à intervals.icu. Ensuite, un seul bouton suffira.</p><ol><li>Ouvre les <a href="https://intervals.icu/settings" target="_blank" rel="noopener">paramètres d’intervals.icu</a>.</li><li>Tout en bas, dans la partie développeur, affiche ta clé API et copie-la.</li><li>Colle-la ici.</li></ol>${inp('xkey', 'Clé API', '', 'type="password" autocomplete="off" autocapitalize="off" spellcheck="false"')}<p class="mut">Elle donne accès à ton compte intervals.icu : ne la partage pas. Elle reste dans ce téléphone.</p>${al}<button class="go w" data-act="icuon">Relier et envoyer cette séance</button>`;
+  const x = sentOf(s), same = x?.h === JSON.stringify(eventOf(s)), soon = diffD(now(), s.date) < 7;
+  return `<h3>Envoi direct</h3><p>${!x ? `Seule cette séance part dans intervals.icu, le jour prévu : ${DN[dow(s.date)]} ${fd(s.date)}` : same ? `<b>Envoyée, le ${fd(s.date)} dans intervals.icu.</b> ${soon ? 'Synchronise ta montre avec Garmin Connect.' : 'Garmin la recevra environ une semaine avant.'}` : '<b>La séance a changé depuis l’envoi.</b> Renvoie-la pour mettre à jour la même, sans doublon.'}</p>${al}<button class="go w" data-act="icugo">${!x ? 'Envoyer cette séance' : same ? 'Renvoyer' : 'Mettre à jour'}</button><div class="row">${x ? '<button data-act="icudel">Retirer d’intervals.icu</button>' : ''}<button data-act="icuoff">Changer de clé</button></div>`;
 }
+const icuDo = async (b, t, f) => { b.disabled = true; b.textContent = t; const s = find(U.icu); if (s) await f(s); render(); if ($('icb')) $('icb').innerHTML = icuH(); };
 async function copy(t, b) { try { await navigator.clipboard.writeText(t); b.textContent = 'Copié'; } catch (e) { b.textContent = 'Copie bloquée : sélectionne le texte'; } }
 
 // ---------- Actions ----------
@@ -417,8 +414,8 @@ const act = {
     const g = S.msg; S.msg = om; S.log = S.log.filter(q => q.id !== id); const old = x.id ? x : null; S.log.push({ ...(old && old.date === date && old.vm ? { vm: { ...old.vm } } : {}), id, k: x.k, name: $('xname').value.trim() || (c ? DIST.find(d => d[0] === m)?.[1] || fr(m / 1000) + ' km' : 'Sortie libre'), date, m: c ? m : 0, km: Math.round(m) / 1000, s, rpe: +$('xrpe').value || '', note: $('xnote').value.trim(), max: mx, fc, fcm }); setVm(S.log[S.log.length - 1], id);
     $('dlg').close(); S.tab = 'histo'; saveR(); const lg = S.log.find(q => q.id === id); const r = fc && hm0 ? fc / hm0 : 0, ht = !r ? '' : `${fc} bpm de moyenne, soit ${Math.round(r * 100)} % de ta FC max : ${r > .85 ? 'effort soutenu, garde 48 h avant la prochaine séance dure.' : r > .78 ? 'un peu au-dessus de la zone facile.' : 'bonne zone d’endurance.'}`; const bx = vmBox(lg, id, 'l:' + id) + [g, ht].filter(Boolean).map(x => `<p>${x}</p>`).join(''); if (bx) sheet('Enregistré', bx);
   },
-  async icuon(b) { const k = $('xkey').value.trim(); if (!k) return; b.disabled = true; b.textContent = 'Connexion…'; icu.key = k; await syncIcu(); if (icu.err.startsWith('Clé')) { icu.key = ''; icuSave(); $('icb').innerHTML = icuH(); icu.err = ''; } },
-  async icugo(b) { b.disabled = true; b.textContent = 'Envoi…'; icu.sent = Object.fromEntries(Object.entries(icu.sent).map(([k, x]) => [k, { ...x, h: '' }])); await syncIcu(); },
+  icuon(b) { const k = $('xkey').value.trim(); if (!k) return; icu.key = k; return icuDo(b, 'Envoi…', sendIcu); },
+  icugo(b) { return icuDo(b, 'Envoi…', sendIcu); }, icudel(b) { return icuDo(b, 'Retrait…', dropIcu); },
   icuoff() { icu.key = ''; icu.err = ''; icuSave(); $('icb').innerHTML = icuH(); },
   hrup() { S.hr = S.hrp; S.hrp = 0; saveR(); }, hrno() { S.hrp = 0; saveR(); },
   exp(b) { copy(JSON.stringify(S), b); },
@@ -506,7 +503,7 @@ function render() {
   $('app').innerHTML = V[S.tab](); $('app').dataset.tab = S.tab; if (same) document.querySelectorAll('#app details.more').forEach((d, i) => { if (op[i]) d.open = true; }); charts(); scrollTo(0, same ? y : 0);
 }
 try { const x = JSON.parse(localStorage.getItem(KEY)); if (x) S = norm(x); } catch (e) {}
-render(); if (SOLO && icu.key) { if (S.plan && !S.plan.k) save(); else autoIcu(); } const ro = new ResizeObserver(charts); ro.observe($('app'));
+render(); if (S.plan && !S.plan.k) save(); const ro = new ResizeObserver(charts); ro.observe($('app'));
 // Sauvegarde privée par personne ; rien n'est écrit avant la première lecture
 (async () => {
   try {
