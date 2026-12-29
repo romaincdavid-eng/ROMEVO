@@ -299,8 +299,18 @@ function guards(p0, tests, today) {
 
 // ---------- Export au format texte d'Intervals.icu ----------
 const mmss = s => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-function toIcu(s, z) {
-  const ln = x => { const t = x.m ? +(x.m / 1000).toFixed(3) + 'km' : (x.d >= 60 ? Math.floor(x.d / 60) + 'm' : '') + (x.d % 60 ? x.d % 60 + 's' : ''); return `- ${x.l.replace(/[\d,]/g, '')} ${t} ${mmss(z[x.z][1])}-${mmss(z[x.z][0])}/km Pace${'JWX'.includes(x.z) && x.l !== 'Retour au calme' ? ' intensity=rest' : ''}`; };
-  return s.bl.map(b => (b.n > 1 ? b.n + 'x\n' : '') + b.s.map(ln).join('\n')).join('\n\n') + '\n';
+// « Press lap » : la montre reste sur l'étape jusqu'à l'appui sur Lap. La durée écrite n'est qu'une estimation.
+const enLettres = { 30: 'trente', 60: 'soixante', 120: 'cent vingt', 200: 'deux cents', 300: 'trois cents', 400: 'quatre cents', 600: 'six cents', 800: 'huit cents', 1000: 'mille', 1200: 'mille deux cents', 1500: 'mille cinq cents' };
+const HILL = ['hill', 'hillL'], effort = x => HI[x.z] >= .6 && x.l !== 'Ligne droite';
+function lapPlan(s) { // each : appui avant chaque départ ; end : appui aussi à l'arrivée (distance mesurée au sol)
+  if (!['q', 't'].includes(s.kind)) return { warm: false, each: () => false, end: () => false };
+  const end = x => effort(x) && !!x.m, each = x => end(x) && x.l !== 'Lancé à fond' || x.l === 'Élan progressif' || effort(x) && (HILL.includes(s.type) || s.test === 'six');
+  return { warm: true, each, end };
 }
-if (typeof module !== 'undefined') module.exports = { testAt, testFirst, midW, verdict, growPlan, growth, rise, gain, workout, easy, layout, tst, level, lastBy, sprint60, minWeeks, FAM, HI, mid, clamp, lerp, diffD, stepS, stepM, testVdot, forecast, GOALS, TESTS, build, guards, zones, level, v6, raceTime, vdotOf, toIcu, hms, mmss, dist, dur, addD, dow, monday, ZN };
+const hm = d => (d >= 60 ? Math.floor(d / 60) + 'm' : '') + (d % 60 ? d % 60 + 's' : '');
+function toIcu(s, z) { // les chiffres d'un nom d'étape seraient lus comme une durée : distances en toutes lettres
+  const L = lapPlan(s), wait = '- Press lap En place 30s 20:00-15:00/km Pace intensity=rest';
+  const ln = x => { const lap = L.end(x), t = lap ? hm(Math.round(x.m / 1000 * mid(z[x.z]))) : x.m ? +(x.m / 1000).toFixed(3) + 'km' : hm(x.d), l = x.l.replace(/[\d,]/g, ''), w = lap && enLettres[x.m], n = w ? w[0].toUpperCase() + w.slice(1) + ' mètres ' + l[0].toLowerCase() + l.slice(1) : l; return (L.each(x) ? wait + '\n' : '') + `- ${lap ? 'Press lap ' : ''}${n} ${t} ${mmss(z[x.z][1])}-${mmss(z[x.z][0])}/km Pace${'JWX'.includes(x.z) && x.l !== 'Retour au calme' ? ' intensity=rest' : ''}`; };
+  return s.bl.map((b, i) => (L.warm && i === 1 && !L.each(b.s[0]) ? wait + '\n\n' : '') + (b.n > 1 ? b.n + 'x\n' : '') + b.s.map(ln).join('\n')).join('\n\n') + '\n';
+}
+if (typeof module !== 'undefined') module.exports = { testAt, testFirst, midW, verdict, growPlan, growth, rise, gain, workout, easy, layout, tst, level, lastBy, sprint60, minWeeks, FAM, HI, mid, clamp, lerp, diffD, stepS, stepM, testVdot, forecast, GOALS, TESTS, build, guards, zones, level, v6, raceTime, vdotOf, lapPlan, toIcu, hms, mmss, dist, dur, addD, dow, monday, ZN };
