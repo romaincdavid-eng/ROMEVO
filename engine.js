@@ -94,14 +94,15 @@ function zones(tests, today, adj = 0, raceS = 0, raceM = 0, up = 1, upS = 1) {
     V: [P(vma * 1.02), P(vma * .98)], K: [P(vma * 1.07), P(vma * 1.02)], R: [P(vma * 1.14), P(vma * 1.08)],
     S: [60000 / (sv * 1.015), 60000 / (sv * .985)],
     A: [60000 / (sv * .96), 60000 / (sv * .91)],
+    D: [1.02, .98].map(f => P(vAt(L2 * pct(12)) * f)), G: (p => [P(5e6 / p * 60 / 1e3 * 1.02), P(5e6 / p * 60 / 1e3 * .98)])(raceTime(level(tests, 5000) * up || 25, 5000)), // allures tenables sur 12 min et sur 5 km
     W: [660, 720], X: [900, 1200]
   };
   z.C = raceS ? [raceS / raceM * 1000 * .99 * k, raceS / raceM * 1000 * 1.01 * k] : z.T;
   return z;
 }
-const ZN = { J: 'Trot', E: 'Endurance fondamentale', T: 'Seuil', I: 'VMA longue', V: 'VMA', K: 'VMA courte', R: 'Vitesse', S: 'Sprint', A: 'Sprint contrôlé', W: 'Marche', X: 'Repos', C: 'Allure objectif' };
-const HI = { X: .06, W: .12, J: .24, E: .36, C: .7, T: .66, I: .82, V: .88, K: .9, R: .95, S: 1, A: .96 };
-const RPE = { E: '3-4', J: '2-3', T: '6-7', C: '6-8', I: '8', V: '8-9', K: '8', R: '8-9', S: '10', A: '9', W: '1', X: '-' };
+const ZN = { J: 'Trot', E: 'Endurance fondamentale', T: 'Seuil', I: 'VMA longue', V: 'VMA', K: 'VMA courte', R: 'Vitesse', S: 'Sprint', A: 'Sprint contrôlé', W: 'Marche', X: 'Repos', C: 'Allure objectif', D: 'Allure 12 min', G: 'Allure 5 km' };
+const HI = { X: .06, W: .12, J: .24, E: .36, C: .7, T: .66, I: .82, V: .88, K: .9, R: .95, S: 1, A: .96, D: .86, G: .84 };
+const RPE = { E: '3-4', J: '2-3', T: '6-7', C: '6-8', I: '8', V: '8-9', K: '8', R: '8-9', S: '10', A: '9', W: '1', X: '-', D: '10', G: '10' };
 
 // ---------- Séances : blocs {n, s:[{l, d (s) | m (mètres), z}]} ----------
 const st = (l, z, o) => ({ l, z, ...o }), min = x => ({ d: Math.round(x * 60) }), sec = d => ({ d }), mt = m => ({ m });
@@ -238,7 +239,8 @@ function build(p0, tests, today) {
 function tst(goal) {
   return goal === 'sprint'
     ? { kind: 't', test: 'sprint', title: 'Test sprint 60 m', bl: [{ n: 1, s: [st('Échauffement', 'E', min(15))] }, { n: 3, s: [st('Ligne droite', 'R', mt(60)), st('Marche', 'W', min(2))] }, { n: 2, s: [st('Sprint chronométré', 'S', mt(60)), st('Repos', 'X', min(6))] }] }
-    : { kind: 't', test: 'six', title: 'Test demi-Cooper', bl: [{ n: 1, s: [st('Échauffement', 'E', min(15))] }, { n: 3, s: [st('Ligne droite', 'R', sec(20)), st('Marche', 'W', min(1))] }, { n: 1, s: [st('Test à fond, régulier', 'V', min(6))] }, { n: 1, s: [st('Retour au calme', 'J', min(8))] }] };
+    : (([test, title, x]) => ({ kind: 't', test, title, bl: [{ n: 1, s: [st('Échauffement', 'E', min(15))] }, { n: 3, s: [st('Ligne droite', 'R', sec(20)), st('Marche', 'W', min(1))] }, { n: 1, s: [x] }, { n: 1, s: [st('Retour au calme', 'J', min(8))] }] }))(
+      goal === 'cooper' ? ['cooper', 'Test Cooper', st('Test à fond, régulier', 'D', min(12))] : goal === 't5' ? ['t5', 'Test 5 km', st('Test à fond, régulier', 'G', mt(5000))] : ['six', 'Test demi-Cooper', st('Test à fond, régulier', 'V', min(6))]);
 }
 
 const hms = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? h + ' h ' + String(m).padStart(2, '0') + ' min' : m + ' min ' + x; };
@@ -300,11 +302,11 @@ function guards(p0, tests, today) {
 // ---------- Export au format texte d'Intervals.icu ----------
 const mmss = s => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 // « Press lap » : la montre reste sur l'étape jusqu'à l'appui sur Lap. La durée écrite n'est qu'une estimation.
-const enLettres = { 30: 'trente', 60: 'soixante', 120: 'cent vingt', 200: 'deux cents', 300: 'trois cents', 400: 'quatre cents', 600: 'six cents', 800: 'huit cents', 1000: 'mille', 1200: 'mille deux cents', 1500: 'mille cinq cents' };
+const enLettres = { 30: 'trente', 60: 'soixante', 120: 'cent vingt', 200: 'deux cents', 300: 'trois cents', 400: 'quatre cents', 600: 'six cents', 800: 'huit cents', 1000: 'mille', 1200: 'mille deux cents', 1500: 'mille cinq cents', 5000: 'cinq mille' };
 const HILL = ['hill', 'hillL'], effort = x => HI[x.z] >= .6 && x.l !== 'Ligne droite';
 function lapPlan(s) { // each : appui avant chaque départ ; end : appui aussi à l'arrivée (distance mesurée au sol)
   if (!['q', 't'].includes(s.kind)) return { warm: false, each: () => false, end: () => false };
-  const end = x => effort(x) && !!x.m, each = x => end(x) && x.l !== 'Lancé à fond' || x.l === 'Élan progressif' || effort(x) && (HILL.includes(s.type) || s.test === 'six');
+  const end = x => effort(x) && !!x.m, each = x => end(x) && x.l !== 'Lancé à fond' || x.l === 'Élan progressif' || effort(x) && (HILL.includes(s.type) || s.kind === 't');
   return { warm: true, each, end };
 }
 const hm = d => (d >= 60 ? Math.floor(d / 60) + 'm' : '') + (d % 60 ? d % 60 + 's' : '');
@@ -314,7 +316,7 @@ const COURT = { 'Sprint départ arrêté': 'Sprint', 'Sprint chronométré': 'Sp
 const FORMS = [{ suf: 1, dig: 1, bare: 1 }, { suf: 1, dig: 1 }, { suf: 1 }, { dig: 1 }, {}];
 function icuSteps(s, z, f) { // blocs d'étapes telles que la montre doit les recevoir : nom, durée ou distance, appui sur Lap
   const L = lapPlan(s), W = { n: 'Prêt ?', d: 30, lap: 1, p: f.bare ? '' : '20:00-15:00/km Pace', rest: 1 };
-  const one = x => { const lap = +L.end(x), c = lap && x.l === 'Soutenu' ? 'Vite' : COURT[x.l] || x.l, m = lap ? (f.dig ? x.m + ' m' : enLettres[x.m] || '') : ''; return [...(L.each(x) ? [W] : []), { n: (c + ' ' + m).trim(), lap, ...(lap ? { d: Math.round(x.m / 1000 * mid(z[x.z])) } : x.m ? { m: x.m } : { d: x.d }), p: f.bare && 'XWSA'.includes(x.z) ? '' : `${mmss(z[x.z][1])}-${mmss(z[x.z][0])}/km Pace`, rest: +('JWX'.includes(x.z) && x.l !== 'Retour au calme') }]; };
+  const one = x => { const lap = +L.end(x), c = lap && x.l === 'Soutenu' ? 'Vite' : lap && s.kind === 't' && s.test !== 'sprint' ? 'Test' : COURT[x.l] || x.l, m = lap ? (f.dig ? x.m + ' m' : enLettres[x.m] || '') : ''; return [...(L.each(x) ? [W] : []), { n: (c + ' ' + m).trim(), lap, ...(lap ? { d: Math.round(x.m / 1000 * mid(z[x.z])) } : x.m ? { m: x.m } : { d: x.d }), p: f.bare && 'XWSA'.includes(x.z) ? '' : `${mmss(z[x.z][1])}-${mmss(z[x.z][0])}/km Pace`, rest: +('JWX'.includes(x.z) && x.l !== 'Retour au calme') }]; };
   return s.bl.flatMap((b, i) => [...(L.warm && i === 1 && !L.each(b.s[0]) ? [{ n: 1, s: [W] }] : []), { n: b.n, s: b.s.flatMap(one) }]);
 }
 function toIcu(s, z, f = FORMS[FORMS.length - 1]) {

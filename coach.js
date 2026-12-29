@@ -6,6 +6,8 @@ const CATS = {
   seuil: { n: 'Seuil', t: ['seuil', 'seuilL'] }, cote: { n: 'Côtes', t: ['hill', 'hillL'] }, sprint: { n: 'Sprint', t: ['acc', 'fly', 'end'] }
 };
 const TN = { foot: 'Footing', strides: 'Footing et lignes droites', progr: 'Footing progressif', long: 'Sortie longue', fart: 'Fartlek 1 min', z30: '30/30', v200: '200 m', v300: '300 m', v400: '400 m', pyr: 'Pyramide 200-300-400', v600: '600 m', v800: '800 m', v1000: '1 000 m', seuil: 'Seuil par blocs', seuilL: 'Seuil long', hill: 'Côtes courtes à fond', hillL: 'Côtes longues', acc: 'Accélérations', fly: 'Vitesse lancée', end: 'Vitesse endurance' };
+const TST = { six: '6 min', cooper: '12 min', t5: '5 km', sprint: '60 m' }; // tests proposés en séance
+Object.assign(TN, { 't:six': 'Demi-Cooper, 6 min', 't:cooper': 'Cooper, 12 min', 't:t5': '5 km chronométré', 't:sprint': 'Sprint 60 m' });
 const HARD = ['fart', 'vmac', 'vmal', 'seuil', 'cote', 'sprint'];
 const PRE = {
   'Sprint, VMA et footing': [['sprint', ''], ['foot', ''], ['vmac', '']], 'Priorité VMA': [['vmac', ''], ['foot', 'strides'], ['vmal', '']],
@@ -35,8 +37,14 @@ const COACH = {
   end: ['Garder ta vitesse quand la fatigue arrive.', 'Contrôlé, juste en dessous du maximum.', 'Partir à 100 %.'],
   r5: ['Mémoriser ton allure de course.', 'Dur mais régulier.', 'Aller plus vite que l’allure prévue.'], test: ['Mesurer ton niveau pour recalculer tes allures.', 'Maximal sur la fin.', 'Partir trop vite ou fatigué de la veille.'], race: ['Le jour J.', 'Facile au premier tiers, dur au dernier.', 'Partir avec les autres au lieu de ton allure.']
 };
+Object.assign(COACH, {
+  't:six': ['Mesure ta VMA. Court et facile à refaire souvent.', 'Dur dès la 3e minute, maximal sur la dernière.', 'Partir trop vite, ou fatigué de la veille.'],
+  't:cooper': ['Mesure ta VMA avec plus d’endurance. Plus exigeant que le demi-Cooper.', 'Maîtrisé sur les 4 premières minutes, maximal sur les 2 dernières.', 'Partir à l’allure d’un 6 min.'],
+  't:t5': ['Mesure ta VMA et ton endurance. Le plus utile avant un 10 km ou plus.', 'Dur mais régulier, puis tout ce qui reste sur le dernier kilomètre.', 'Un premier kilomètre trop rapide.'],
+  't:sprint': ['Mesure ta vitesse max et recale tes sprints. Ne change pas ta VMA.', 'Explosif et relâché, deux essais bien reposés.', 'Le faire avec une gêne aux ischios ou mal échauffé.']
+});
 COACH.r10 = COACH.rH = COACH.rM = COACH.r5;
-const keyOf = s => s.kind === 't' ? 'test' : s.kind === 'c' ? 'race' : s.type || (s.kind === 'l' ? 'long' : 'foot');
+const keyOf = s => s.kind === 't' ? 't:' + (s.test || 'six') : s.kind === 'c' ? 'race' : s.type || (s.kind === 'l' ? 'long' : 'foot');
 const famOf = s => s.kind === 't' ? 'test' : s.kind === 'c' ? 'race' : s.fam || FAM[s.type] || (s.kind === 'l' ? 'long' : 'foot');
 const warm = s => ({
   sprint: ['10 min de footing très facile', '3 min de mobilité : chevilles, hanches, ischios en dynamique', '2 x 20 m de chaque : montées de genoux, talons-fesses, griffés, foulées bondissantes', '3 accélérations de 50 m à 70, 80 puis 90 %, retour en marchant', '3 min de repos avant le premier sprint'],
@@ -223,4 +231,4 @@ const NUT = s => { const f = famOf(s), long = s.min >= 75;
   return { av: f === 'sprint' || f === 'cote' ? 'Dernier repas 3 h avant, léger en graisses et fibres. Une banane 45 min avant si tu as faim.' : ['vmac', 'vmal', 'seuil', 'race', 'test'].includes(f) ? 'Repas riche en glucides (riz, pâtes, pain) 3 h avant. Collation sucrée 45 à 60 min avant si le repas est loin. Café possible si tu le tolères.' : long ? 'Repas glucidique 2 à 3 h avant. Ne pars pas à jeun.' : 'Rien de spécial. À jeun possible si c’est court et facile.',
     pe: long ? 'De l’eau par petites gorgées et 30 à 60 g de glucides par heure (gel, compote, boisson).' : 'De l’eau suffit, à ta soif.',
     ap: f === 'foot' && !long ? 'Ton repas normal, avec une source de protéines.' : '25 à 35 g de protéines et des glucides au repas suivant. Exemple : skyr, flocons d’avoine et fruit, ou œufs, riz et légumes.' }; };
-if (typeof module !== 'undefined') module.exports = { CATS, TN, COACH, make, buildLibre, guardsLibre, analyse, apply, review, resume, repsOf, target, soften, famOf, keyOf, layLibre };
+if (typeof module !== 'undefined') module.exports = { TST, CATS, TN, COACH, make, buildLibre, guardsLibre, analyse, apply, review, resume, repsOf, target, soften, famOf, keyOf, layLibre };
