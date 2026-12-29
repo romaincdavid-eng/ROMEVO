@@ -105,10 +105,10 @@ function splits(s) { // temps de passage d'une passe, ou de la course
   const z = zs(s), seen = {}, h = []; s.bl.forEach(b => b.s.forEach(x => { if (!x.m || seen[x.m] || HI[x.z] < .6 || 'SA'.includes(x.z) || x.l.startsWith('Ligne')) return; seen[x.m] = 1; const step = x.m <= 200 ? 100 : x.m <= 400 ? 100 : x.m <= 1500 ? 200 : x.m <= 10000 ? 1000 : 5000, p = mid(z[x.z]), a = []; for (let d = step; d < x.m; d += step) a.push([d, d]); a.push([x.m, x.m]); h.push(`<p><b>${qty(x)}</b></p><ul class="steps">${a.map(([d]) => `<li><span>${d < 1000 ? d + ' m' : fr(d / 1000) + ' km'}</span><span>${tx(d / 1000 * p)}</span></li>`).join('')}</ul>`); })); return h.join('');
 }
 const more = (t, h) => h ? `<details class="more"><summary>${t}<span aria-hidden="true">+</span></summary><div style="padding-bottom:12px">${h}</div></details>` : '';
-function detail(s) {
+function detail(s, bare) { // bare : sans les étapes, déjà affichées au-dessus
   const k = COACH[keyOf(s)] || COACH.foot, f = famOf(s), n = NUT({ ...s, min: minS(s) }), sp = f === 'sprint' || s.test === 'sprint';
   const tr = sp ? '<p>Pas de sprint sur tapis : la bande met trop de temps à accélérer et le risque de chute est réel. Fais-le sur piste, ou en côte.</p>' : f === 'cote' ? '<p>Pente entre 6 et 8 %, vitesse réduite d’un quart. Descends du tapis en posant les pieds sur les côtés pendant la récupération seulement si tu maîtrises.</p>' : `<p>Pente à 1 % pour compenser l’absence de vent. Lance la vitesse 10 s avant chaque passe.</p><button data-act="tread">${U.tread ? 'Revenir aux allures min/km' : 'Afficher la séance en km/h'}</button>`;
-  return `<p>${k[0]}</p>${stepsH(s)}${more('Sensations et erreur à éviter', `<p>${k[1]}</p><p><b>À éviter :</b> ${k[2]}</p>`)}${more('Échauffement', `<ol>${warm(s).map(x => `<li>${x}</li>`).join('')}</ol>`)}${more('Temps de passage', splits(s))}${more('Sur tapis', tr)}${more('Avant, pendant, après : manger et boire', `<p><b>Avant :</b> ${n.av}</p><p><b>Pendant :</b> ${n.pe}</p><p><b>Après :</b> ${n.ap}</p>`)}`;
+  return `<p>${k[0]}</p>${bare ? '' : stepsH(s)}${more('Sensations et erreur à éviter', `<p>${k[1]}</p><p><b>À éviter :</b> ${k[2]}</p>`)}${more('Échauffement', `<ol>${warm(s).map(x => `<li>${x}</li>`).join('')}</ol>`)}${more('Temps de passage', splits(s))}${more('Sur tapis', tr)}${more('Avant, pendant, après : manger et boire', `<p><b>Avant :</b> ${n.av}</p><p><b>Pendant :</b> ${n.pe}</p><p><b>Après :</b> ${n.ap}</p>`)}`;
 }
 const inp = (id, l, v, o = '') => `<label for="${id}">${l}<input id="${id}" data-f="${id}" value="${esc(v)}" ${o}></label>`;
 const num = 'type="number" inputmode="decimal" min="0"', tin = 'type="text" inputmode="text" autocomplete="off"';
@@ -142,7 +142,7 @@ const V = {
     if (S.pause) return empty('En pause', `${esc(S.pause.why)}, depuis le ${fd(S.pause.from)}`, '') + `<main><div class="g2">${inp('to', 'Date de reprise', now(), `type="date" min="${S.pause.from}"`)}<button class="go" data-act="resume">Reprendre</button></div></main>`;
     if (!cur && !S.extra.some(s => !S.done[s.id])) return S.tests.some(t => t.type !== 'sprint') ? empty('Prêt à construire', 'Ton niveau est connu. Choisis ce que tu veux travailler.', '<button class="go" data-go="creer">Créer mon programme</button><button class="gh" data-go="lib">Une séance seule</button>') + `<main>${recent()}</main>` : empty('Montre ce que tu vaux', 'Un test de 6 minutes ou une course récente, et toutes tes allures sont calculées.', '<button class="go" data-go="test">Ajouter un test</button><button class="gh" data-go="creer">Je débute en course</button>') + `<main>${recent()}</main>`;
     const n = todo()[0], late = all().filter(s => !S.done[s.id] && s.date < now() && diffD(s.date, now()) <= 4).pop(); let h = '', m = '';
-    if (n) { const [a, b, c] = headline(n); h = hero(n.date === now() ? 'Aujourd’hui' : diffD(now(), n.date) === 1 ? 'Demain' : cap1(DN[dow(n.date)]) + ' ' + fd(n.date), a, `<p class="sub">${esc(n.title)}</p><div class="tgt"><b>${b}</b><span>${c}</span></div>${prof(n)}<div class="meta"><span>${Math.round(minS(n))} min</span><span>${fr(kmS(n))} km</span><span>effort ${eff(n)}/10</span>${bpm(n) ? `<span>${bpm(n)}</span>` : ''}</div><div class="row"><button class="go" data-s="${n.id}">Noter ma séance</button><button class="gh" data-icu="${n.id}">Garmin</button></div>`, ''); }
+    if (n) { const [a, b, c] = headline(n); h = hero(n.date === now() ? 'Aujourd’hui' : diffD(now(), n.date) === 1 ? 'Demain' : cap1(DN[dow(n.date)]) + ' ' + fd(n.date), a, `<p class="sub">${esc(n.title)}</p><div class="tgt"><b>${b}</b><span>${c}</span></div><div class="meta"><span>${Math.round(minS(n))} min</span><span>${fr(kmS(n))} km</span><span>effort ${eff(n)}/10</span>${bpm(n) ? `<span>${bpm(n)}</span>` : ''}</div>${stepsH(n)}${prof(n)}<div class="row"><button class="go" data-s="${n.id}">Noter ma séance</button><button class="gh" data-icu="${n.id}">Garmin</button></div>`, ''); }
     else h = empty('Programme terminé', 'Refais un test pour mesurer le chemin parcouru.', '<button class="go" data-go="test">Faire un test</button><button class="gh" data-go="creer">Créer la suite</button>');
     m += strip(); if (!n) m += evoH(); if (S.hrp) m += `<div class="prop"><h3>Nouvelle FC max ?</h3><p>Tu as noté ${S.hrp} bpm, au-dessus de tes ${S.hr}. Valide si ce n’était pas un pic isolé du capteur au poignet.</p><div class="row"><button class="go" data-act="hrup">Passer à ${S.hrp}</button><button data-act="hrno">Ignorer</button></div></div>`; if (S.msg) m += `<div class="msg warn">${esc(S.msg)}<br><button data-act="msg">Compris</button></div>`;
     const pr = Object.entries(S.done).filter(([, d]) => d.an && !d.an.st).sort((a, b) => (b[1].date || '') < (a[1].date || '') ? -1 : 1)[0]; if (pr) m += propH(pr[1].an, 's:' + pr[0]);
@@ -152,7 +152,7 @@ const V = {
     if (cur && !cur.libre && cur.goalS && !S.seen['g' + monday(now())] && (now() >= addD(cur.weeks[0].start, 14) || cur.p.t0 && S.tests.some(t => t.from === cur.weeks[0].ss.find(s => s.kind === 't')?.id))) { const f = raceAt(cur.weeks.length), d = f / cur.goalS - 1 - (cur.gap || 0); if (d > .01 || d < -.015) m += `<div class="prop"><h3>${d > 0 ? 'Objectif à revoir ?' : 'Tu es en avance'}</h3><p>Prévision actuelle pour la course : ${hms(f)}, contre ${hms(cur.goalS)} visés. ${d > 0 ? 'Des séances ont manqué ou le dernier test est plus bas que prévu.' : 'Ton dernier test est meilleur que prévu.'}</p><div class="row"><button class="go" data-act="goalup">Viser ${hms(f)}</button><button data-act="goalno">Garder mon objectif</button></div></div>`; }
     if (cur?.libre && cur.p.open) { const e = addD(cur.weeks[cur.weeks.length - 1].start, 7); if (now() >= addD(e, -4)) m += `<div class="prop"><h3>Cycle ${cur.cyc + 1} terminé</h3><p>Je construis les 4 semaines suivantes à partir de ce que tu as vraiment fait.</p><button class="go" data-act="cycle">Créer le cycle suivant</button></div>`; }
     if (late) m += `<h2>Pas encore notée</h2>${line(late)}`;
-    if (n) m += `<h2>Le détail</h2>${detail(n)}`;
+    if (n) m += `<h2>Conseils</h2>${detail(n, 1)}`;
     const rest = todo().filter(s => s !== n && diffD(now(), s.date) < 8); if (rest.length) m += '<h2>Ensuite</h2>' + rest.map(line).join('');
     return h + `<main>${m}</main>`;
   },
@@ -162,7 +162,7 @@ const V = {
       const m = U.cm || now().slice(0, 7), a = all(), f = monday(m + '-01'), D = Array.from({ length: 42 }, (_, i) => addD(f, i)); if (D[35].slice(0, 7) !== m) D.length = 35;
       const sh = { foot: 'Foot.', long: 'Long', sprint: 'Sprint', vmac: 'VMA', vmal: 'VMA', seuil: 'Seuil', cote: 'Côte', fart: 'Fartl.', test: 'Test', race: 'Allure' };
       h += `<div class="mh"><button data-cm="-1" aria-label="Mois précédent">${IC.back}</button><h3>${cap1(s2d(m + '-01').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}</h3><button data-cm="1" aria-label="Mois suivant" style="transform:scaleX(-1)">${IC.back}</button></div><div class="cal">${D3.map(d => `<b>${d}</b>`).join('')}${D.map(d => { const ss = a.filter(s => s.date === d), L = S.log.filter(x => x.date === d); return `<button data-cd="${d}" class="${d === now() ? 'on' : ''} ${d.slice(0, 7) !== m ? 'out' : ''} ${d === U.cd ? 'pk' : ''}" aria-label="${fd(d)}, ${ss.length + L.length} séance"><span>${+d.slice(8)}</span>${ss.slice(0, 2).map(s => `<i class="${S.done[s.id] ? 'ok' : col(famOf(s))}">${sh[famOf(s)]}</i>`).join('')}${L.slice(0, 1).map(x => `<i class="ok">${x.k === 'course' ? 'Course' : 'Sortie'}</i>`).join('')}</button>`; }).join('')}</div>`;
-      const d = U.cd, ds = d ? a.filter(s => s.date === d) : [], L = d ? hist().filter(x => x.date === d && x.k !== 'prog') : []; h += d ? `<h3>${cap1(DN[dow(d)])} ${fd(d)}</h3>${ds.map(line).join('') + L.map(item).join('') || '<p class="mut">Repos.</p>'}` : '<p class="mut">Touche un jour pour voir la séance, puis ouvre-la pour la déplacer.</p>';
+      const d = U.cd, ds = d ? a.filter(s => s.date === d) : [], L = d ? hist().filter(x => x.date === d && x.k !== 'prog') : []; h += d ? `<h3>${cap1(DN[dow(d)])} ${fd(d)}</h3>${ds.map(s => line(s) + stepsH(s)).join('') + L.map(item).join('') || '<p class="mut">Repos.</p>'}` : '<p class="mut">Touche un jour pour voir le contenu de la séance, puis ouvre-la pour la noter ou la déplacer.</p>';
     } else if (!cur) h += '<p class="mut">Aucun programme en cours.</p><button class="go" data-go="creer">Créer mon programme</button>';
     else {
       const mx = Math.max(...cur.weeks.map(w => w.km)), t = now(), A = all();
@@ -243,7 +243,7 @@ const item = x => `<button class="s" data-h="${esc(x.id)}"><i class="tg ${x.k ==
 const testRow = t => `<div class="s"><i class="tg vio"></i><span class="t">${TESTS[t.type].n}${t.type === 'race' ? ' ' + (DIST.find(d => d[0] === t.m)?.[1] || fr(t.m / 1000) + ' km') : ''}<br><span class="mut">${fd(t.date, 1)}</span></span><span class="k">${TESTS[t.type].q === 'dist' ? fr(t.m, 0) + ' m' : t.type === 'sprint' ? fr(t.s, 2) + ' s' : hms(t.s)}</span><button data-dt="${t.id}" aria-label="Retirer ce test">×</button></div>`;
 function openH(id) {
   const x = hist().find(q => q.id === id), [k, i] = [id[0], id.slice(2)]; if (!x) return; if (k === 'd') return openS(i); if (k === 'l') return openRun(i);
-  const r = x.t ? `<ul class="steps">${x.t.map((t, j) => t ? `<li><span>Passe ${j + 1}</span><span>${tx(t, t < 20)}${t < 20 ? ' s' : ''}</span></li>` : '').join('')}</ul>` : '';
+  const r = x.t ? `<ul class="steps">${x.t.map((t, j) => t ? `<li><span>${x.m?.[j] ? `<b>${qty({ m: x.m[j] })}</b> n° ${x.m.slice(0, j + 1).filter(m => m === x.m[j]).length}` : `Passe ${j + 1}`}</span><span>${tx(t, t < 20)}${t < 20 ? ' s' : ''}</span></li>` : '').join('')}</ul>` : '';
   sheet(esc(x.title), `<p class="mut">${HK[x.k]}, ${fd(x.date, 1)}</p>${figs([[fr(+x.km, 2), 'km'], [x.s ? tx(x.s) : '-', 'temps'], [x.rpe || '-', 'effort sur 10']])}${hrTxt(x) ? `<p>${hrTxt(x)} bpm</p>` : ''}${x.k === 'course' ? vmBox(x, '', '') : ''}${x.feel?.length ? `<p>${esc(x.feel.join(', '))}</p>` : ''}${r}<button data-delh="${esc(id)}">Supprimer de l’historique</button>`);
 }
 function openRun(id) { // fiche d'une course ou d'une sortie libre
@@ -294,22 +294,36 @@ function charts() {
 const shut = '<button class="x" data-act="close" aria-label="Fermer">×</button>', sheet = (t, h) => { $('db').innerHTML = `<div class="top"><h2>${t}</h2>${shut}</div>${h}`; show(); }, show = () => { if (!$('dlg').open) $('dlg').showModal(); $('dlg').scrollTop = 0; };
 function openS(id) {
   const s = find(id), d = S.done[id] || {}, z = zs(s), { list, mode } = repsOf(s);
-  U.fb = { id, t: d.t ? [...d.t] : list.map(() => 0), n: d.n ?? list.length, feel: [...(d.feel || [])], mode, list, tg: d.tg || list.map(x => target(x, z)) };
+  U.fb = { id, t: d.t ? [...d.t] : list.map(() => 0), n: d.n ?? list.length, feel: [...(d.feel || [])], mode, list, tg: d.tg || list.map(x => target(x, z)), gr: groups(s) };
   $('db').innerHTML = `<div class="top"><h2>${esc(s.title)}</h2>${shut}</div><p class="mut">${cap1(DN[dow(s.date)])} ${fd(s.date)}</p>
-${s.kind === 'c' && d.s ? vmBox({ ...d, km: d.km }, id, '') : ''}<h3>Mon retour</h3><div id="rp">${repH()}</div>
+${stepsH(s)}${['e', 'l'].includes(s.kind) ? '' : more('Échauffement', `<ol>${warm(s).map(x => `<li>${x}</li>`).join('')}</ol>`)}
+${s.kind === 'c' && d.s ? vmBox({ ...d, km: d.km }, id, '') : ''}<h2>Mon retour</h2><div id="rp">${repH()}</div>
 ${s.kind === 't' ? inp('xt', s.test === 'sprint' ? 'Meilleur 60 m, en secondes' : 'Distance en mètres sur les 6 min', d.tv || '', num + ' step="0.01"') : ''}${s.kind === 'c' ? `<div class="g3">${hmsIn(d.s || 0)}</div>` : ''}
 <div class="g2">${sel('xrpe', 'Effort sur 10', d.rpe || '', [['', 'Choisir'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(x => [x, x + ({ 1: ' très facile', 4: ' facile', 7: ' dur', 10: ' maximal' }[x] || '')])])}${inp('xkm', 'Distance totale (km)', d.km || '', num + ' step="0.01" placeholder="' + fr(kmS(s)) + '"')}</div>
 <div class="g3">${s.kind === 'c' ? '' : inp('xdur', 'Durée (min)', d.s ? Math.round(d.s / 60) : '', num)}${inp('xfc', 'FC moyenne', d.fc || '', num)}${inp('xfcm', 'FC max', d.fcm || '', num)}</div><p class="mut">${famOf(s) === 'sprint' || famOf(s) === 'cote' || ['z30', 'v200'].includes(s.type) ? 'Sur des efforts aussi courts, le cœur n’a pas le temps de suivre : j’enregistre la FC sans juger la séance avec.' : hrMax().v ? 'La montre affiche ces valeurs dans le résumé de l’activité.' : 'Pour que je m’en serve, indique ton âge ou ta FC max dans Progrès.'}</p>
 <label>Sensations</label><div class="chips">${FEEL.map(x => `<button data-feel="${x}" aria-pressed="${U.fb.feel.includes(x)}">${x}</button>`).join('')}</div>
 <p id="serr" role="alert"></p><div class="row"><button class="go" data-act="done">Enregistrer</button>${S.done[id] ? '<button data-act="undo">Marquer non faite</button>' : ''}</div>
-${more('Revoir la séance', stepsH(s))}${more('Déplacer ou retirer', `<div class="g2">${inp('xd', 'Nouvelle date', s.date, 'type="date"')}<button data-act="move">Déplacer</button></div><button data-act="skip">Retirer cette séance</button>`)}`;
+${more('Déplacer ou retirer', `<div class="g2">${inp('xd', 'Nouvelle date', s.date, 'type="date"')}<button data-act="move">Déplacer</button></div><button data-act="skip">Retirer cette séance</button>`)}`;
   show();
 }
+// Passes regroupées comme dans la séance : un titre par bloc, et chaque ligne porte sa distance
+function groups(s) {
+  const o = []; let i = 0;
+  s.bl.forEach(b => {
+    const q = repsOf({ ...s, bl: [{ ...b, n: 1 }] }).list; if (!q.length) return;
+    if (q.length === 1) o.push({ h: `${b.n} x ${qty(q[0])}`, l: q[0].l, one: 1, r: Array.from({ length: b.n }, (_, k) => ({ i: i++, q: qty(q[0]), k: `${k + 1} sur ${b.n}` })) });
+    else for (let k = 0; k < b.n; k++) o.push({ h: b.n > 1 ? `Tour ${k + 1} sur ${b.n}` : 'Tes passes', l: '', r: q.map((x, j) => ({ i: i++, q: qty(x), k: `${j + 1} sur ${q.length}` })) });
+  });
+  o.forEach((g, j) => { const same = o.filter(x => x.one && x.h === g.h && x.l === g.l); if (same.length > 1) g.sr = `Série ${same.indexOf(g) + 1} : `; });
+  return o;
+}
+const nameOf = i => { for (const g of U.fb.gr) for (const x of g.r) if (x.i === i) return `${g.sr || (g.one ? '' : g.h + ', ')}${x.q}, ${x.k}`; return `Passe ${i + 1}`; };
 const dec = i => U.fb.tg[i] < 20;
 function repH() {
   const F = U.fb; if (!F.mode) return '';
   if (F.mode === 'count') return `<div class="g2"><label for="xn">Passes réussies sur ${F.list.length}<input id="xn" ${num} max="${F.list.length}" value="${F.n}"></label></div>`;
-  return `<p>${F.mode === 'pace' ? 'Allure tenue sur chaque bloc, en min/km.' : `Temps de chaque ${[...new Set(F.list.map(x => x.m + ' m'))].join(', ')}, dans l’ordre. ${dec(0) ? 'En secondes, ex. 8,4.' : 'Écris 1:52 ou 152.'}`} Laisse vide si tu ne l’as pas faite.</p><button data-act="fill">Tout remplir avec la cible</button><div class="reps">${F.list.map((x, i) => `<div><b>${i + 1}</b><button data-st="${i}:-1" aria-label="Passe ${i + 1}, plus rapide">-</button><input id="t${i}" data-t="${i}" type="text" inputmode="${dec(i) ? 'decimal' : 'text'}" autocomplete="off" aria-label="Passe ${i + 1}" placeholder="${tx(F.tg[i], dec(i))}" value="${tx(F.t[i], dec(i))}"><button data-st="${i}:1" aria-label="Passe ${i + 1}, plus lente">+</button><span id="g${i}">${gap(i)}</span></div>`).join('')}</div>`;
+  const ut = i => dec(i) ? ' s' : F.mode === 'pace' ? ' /km' : '';
+  return `<p>${F.mode === 'pace' ? 'Ton allure sur chaque bloc, en min/km.' : dec(0) ? 'Ton temps en secondes, par exemple 8,4.' : 'Ton temps, par exemple 1:52 ou 152.'} Laisse vide une passe non faite.</p><button data-act="fill">Tout remplir avec la cible</button>${F.gr.map(g => `<section class="rg"><div class="rh"><h3>${g.sr || ''}${g.h}</h3><span>${g.one ? `cible ${tx(F.tg[g.r[0].i], dec(g.r[0].i))}${ut(g.r[0].i)}` : ''}</span></div>${g.l ? `<p class="mut">${esc(g.l)}</p>` : ''}<div class="reps">${g.r.map(({ i, q, k }) => `<div><label for="t${i}"><b>${q}</b>${k}</label><button data-st="${i}:-1" aria-label="${nameOf(i)}, plus rapide">-</button><input id="t${i}" data-t="${i}" type="text" inputmode="${dec(i) ? 'decimal' : 'text'}" autocomplete="off" aria-label="${nameOf(i)}" placeholder="${tx(F.tg[i], dec(i))}" value="${tx(F.t[i], dec(i))}"><button data-st="${i}:1" aria-label="${nameOf(i)}, plus lente">+</button><span id="g${i}">${gap(i)}</span></div>`).join('')}</div></section>`).join('')}`;
 }
 const gap = i => { const F = U.fb, d = F.t[i] - F.tg[i]; return !F.t[i] ? '' : Math.abs(d) < (dec(i) ? .05 : .5) ? 'pile' : (d > 0 ? '+' : '-') + fr(Math.abs(d), dec(i) ? 1 : 0) + ' s'; };
 function openLib(t) {
@@ -385,7 +399,7 @@ const act = {
   fill() { const F = U.fb; F.t = F.tg.map((x, i) => dec(i) ? Math.round(x * 10) / 10 : Math.round(x)); $('rp').innerHTML = repH(); },
   done() {
     const F = U.fb, id = F.id, s = find(id), rpe = +$('xrpe').value || 0, date = s.date <= now() ? s.date : now(), tv = s.kind === 't' ? +$('xt').value || 0 : 0, z = zs(s);
-    if (F.mode === 'time' || F.mode === 'pace') { const b = F.t.findIndex((x, i) => x && (x < F.tg[i] * .6 || x > F.tg[i] * 2)); if (b >= 0) return $('serr').textContent = `Passe ${b + 1} : ${tx(F.t[b], dec(b))} semble faux. Écris par exemple ${tx(F.tg[b], dec(b))}.`; }
+    if (F.mode === 'time' || F.mode === 'pace') { const b = F.t.findIndex((x, i) => x && (x < F.tg[i] * .6 || x > F.tg[i] * 2)); if (b >= 0) return $('serr').textContent = `${nameOf(b)} : ${tx(F.t[b], dec(b))} semble faux. Écris par exemple ${tx(F.tg[b], dec(b))}.`; }
     if (!rpe && s.kind !== 't') return $('serr').textContent = 'Choisis ton effort sur 10 : il compte autant que les temps.';
     if (tv) { S.tests = S.tests.filter(t => t.from !== id); const e = addTest(s.test === 'sprint' ? { type: 'sprint', m: 60, s: tv, date, from: id } : { type: 'six', m: tv, s: 360, date, from: id }); if (e) return $('serr').textContent = e; }
     const [fc, fcm, he] = hrIn(); if (he) return $('serr').textContent = he;
