@@ -232,14 +232,19 @@ const recent = () => { const H = hist().slice(0, 4); return H.length ? '<h2>Dern
 // ---------- Historique : programme, courses, sorties, tests ----------
 const hrTxt = x => x.fc || x.fcm ? [x.fc && 'FC ' + x.fc, x.fcm && 'max ' + x.fcm].filter(Boolean).join(', ') : '';
 const HK = { prog: 'Programme', course: 'Course', sortie: 'Sortie libre', test: 'Test' };
+function resOf(d) { // ce qui compte : meilleur 60 m, distance du test, ou moyenne des passes par distance
+  if (d.tv) return d.tv < 30 ? `60 m en ${fr(d.tv, 2)} s` : fr(d.tv, 0) + ' m en 6 min';
+  const T = (d.t || []).map((t, i) => [t, d.m?.[i] || 0]).filter(x => x[0]); if (!T.length) return '';
+  return [...new Set(T.map(x => x[1]))].map(m => { const a = T.filter(x => x[1] === m).map(x => x[0]), v = avg(a); return `${a.length} ${m ? 'x ' + qty({ m }) : d.m?.length ? 'x 30 m lancés' : a.length > 1 ? 'blocs' : 'bloc'} en ${tx(v, v < 20)}${v < 20 ? ' s' : d.m?.length ? '' : ' /km'}`; }).join(', ');
+}
 function hist() {
   const T = [...(cur ? cur.weeks.flatMap(w => w.ss) : []), ...S.extra], o = [];
-  T.forEach(s => { const d = S.done[s.id]; if (d) o.push({ k: s.kind === 'c' ? 'course' : 'prog', id: 'd:' + s.id, date: d.date, title: s.title, fam: famOf(s), km: d.km, s: d.s || 0, rpe: d.rpe, fc: d.fc, fcm: d.fcm, vm: s.kind === 'c' ? d.vm : null }); });
-  S.past.forEach((x, i) => o.push({ ...x, id: 'p:' + i })); S.log.forEach(x => o.push({ ...x, title: x.name, fam: x.k === 'course' ? 'race' : 'foot', id: 'l:' + x.id }));
+  T.forEach(s => { const d = S.done[s.id]; if (d) o.push({ k: s.kind === 'c' ? 'course' : 'prog', id: 'd:' + s.id, date: d.date, title: s.title, fam: famOf(s), km: d.km, s: d.s || 0, rpe: d.rpe, fc: d.fc, fcm: d.fcm, rs: resOf(d), vm: s.kind === 'c' ? d.vm : null }); });
+  S.past.forEach((x, i) => o.push({ ...x, rs: resOf(x), id: 'p:' + i })); S.log.forEach(x => o.push({ ...x, title: x.name, fam: x.k === 'course' ? 'race' : 'foot', id: 'l:' + x.id }));
   S.tests.forEach(t => { if (!t.from) o.push({ k: t.type === 'race' ? 'course' : 'test', id: 't:' + t.id, date: t.date, title: TESTS[t.type].n, fam: 'test', km: t.m / 1000, s: t.s, vm: t.vm }); });
   return o.sort((a, b) => a.date > b.date ? -1 : 1);
 }
-const item = x => `<button class="s" data-h="${esc(x.id)}"><i class="tg ${x.k === 'course' ? 'cor' : x.k === 'sortie' ? 'eas' : 'vio'}"></i><span class="d">${D3[dow(x.date)]}<br>${fd(x.date)}</span><span class="t">${esc(x.title)}<br><span class="mut">${[HK[x.k], x.rpe ? 'effort ' + x.rpe : '', x.fc ? x.fc + ' bpm' : '', x.vm ? Math.round(x.vm.p * 100) + ' % VMA' : ''].filter(Boolean).join(', ')}</span></span><span class="k">${x.km >= .2 ? fr(+x.km, 1) + ' km' : Math.round(x.km * 1000) + ' m'}${x.s ? `<br><span class="mut">${x.s < 20 ? fr(x.s, 2) + ' s' : tx(x.s)}</span>` : ''}</span></button>`;
+const item = x => `<button class="s" data-h="${esc(x.id)}"><i class="tg ${x.k === 'course' ? 'cor' : x.k === 'sortie' ? 'eas' : 'vio'}"></i><span class="d">${D3[dow(x.date)]}<br>${fd(x.date)}</span><span class="t">${esc(x.title)}${x.rs ? `<br><b>${x.rs}</b>` : ''}<br><span class="mut">${[HK[x.k], x.rpe ? 'effort ' + x.rpe : '', x.fc ? x.fc + ' bpm' : '', x.vm ? Math.round(x.vm.p * 100) + ' % VMA' : ''].filter(Boolean).join(', ')}</span></span><span class="k">${x.km >= .2 ? fr(+x.km, 1) + ' km' : Math.round(x.km * 1000) + ' m'}${x.s ? `<br><span class="mut">${x.s < 20 ? fr(x.s, 2) + ' s' : tx(x.s)}</span>` : ''}</span></button>`;
 const testRow = t => `<div class="s"><i class="tg vio"></i><span class="t">${TESTS[t.type].n}${t.type === 'race' ? ' ' + (DIST.find(d => d[0] === t.m)?.[1] || fr(t.m / 1000) + ' km') : ''}<br><span class="mut">${fd(t.date, 1)}</span></span><span class="k">${TESTS[t.type].q === 'dist' ? fr(t.m, 0) + ' m' : t.type === 'sprint' ? fr(t.s, 2) + ' s' : hms(t.s)}</span><button data-dt="${t.id}" aria-label="Retirer ce test">×</button></div>`;
 function openH(id) {
   const x = hist().find(q => q.id === id), [k, i] = [id[0], id.slice(2)]; if (!x) return; if (k === 'd') return openS(i); if (k === 'l') return openRun(i);
@@ -255,7 +260,7 @@ function openLog(k, id) {
   sheet(id ? 'Modifier' : c ? 'Ajouter une course' : 'Ajouter une sortie', `${inp('xname', c ? 'Nom de la course' : 'Titre (facultatif)', x.name || '', `type="text" placeholder="${c ? '10 km de Paris' : 'Footing'}"`)}<div class="g2">${c ? sel('xdist', 'Distance', DIST.some(d => d[0] === x.m) || !x.m ? x.m || 10000 : 0, [...DIST.filter(d => d[0] >= 1000), [0, 'Autre']]) : ''}${inp('xkm', c ? 'Si autre, en km' : 'Distance en km', c && DIST.some(d => d[0] === x.m) ? '' : x.km || '', num + ' step="0.01"')}${inp('xdate', 'Date', x.date, `type="date" max="${now()}"`)}</div><div class="g3">${hmsIn(s)}</div>${sel('xrpe', 'Effort sur 10', x.rpe || '', [['', 'Choisir'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(q => [q, q])])}<div class="g2">${inp('xfc', 'FC moyenne', x.fc || '', num)}${inp('xfcm', 'FC max', x.fcm || '', num)}</div>${inp('xnote', 'Note', x.note || '', 'type="text" placeholder="Parcours, météo, sensations"')}${c ? `<label class="ck"><input type="checkbox" id="xmax" ${!id || x.max ? 'checked' : ''}>Courue à fond : l’utiliser pour mon niveau</label>` : ''}<p id="serr" role="alert"></p><div class="row"><button class="go" data-act="savelog">Enregistrer</button>${id ? `<button data-delh="l:${esc(id)}">Supprimer</button>` : ''}</div>`);
 }
 const hmsIn = s => inp('xh', 'Heures', s >= 3600 ? Math.floor(s / 3600) : '', num) + inp('xm', 'Minutes', s ? Math.floor(s % 3600 / 60) : '', num) + inp('xs', 'Secondes', s ? Math.round(s % 60) : '', num);
-const hrIn = () => { const a = +$('xfc').value || 0, m = +$('xfcm').value || 0, bad = x => x && (x < 60 || x > 225), top = +S.hr; if (m && top && m > top && m <= 225) S.hrp = m; return [a, m, bad(a) || bad(m) ? 'FC hors limites : entre 60 et 225 bpm.' : a && m && a > m ? 'La FC moyenne dépasse la FC max. Vérifie.' : '']; };
+const hrIn = (old = 0) => { const a = +$('xfc').value || 0, m = $('xfcm') ? +$('xfcm').value || 0 : old, bad = x => x && (x < 60 || x > 225), top = +S.hr; if (m && top && m > top && m <= 225) S.hrp = m; return [a, m, bad(a) || bad(m) ? 'FC hors limites : entre 60 et 225 bpm.' : a && m && a > m ? 'La FC moyenne dépasse la FC max. Vérifie.' : '']; };
 const hmsV = () => (+$('xh').value || 0) * 3600 + (+$('xm').value || 0) * 60 + (+$('xs').value || 0);
 
 function c1() { const m = +S.c.d, t = pT(S.c.t); if (!m || !t) return ''; const p = t / m * 1000, st = m <= 400 ? 100 : m <= 2000 ? 200 : m <= 10000 ? 1000 : 5000, a = []; for (let d = st; d < m; d += st) a.push(d); a.push(m); return `${figs([[mmss(p), 'min/km'], [fr(3600 / p), 'km/h'], [tx(t), qty({ m })]])}<ul class="steps">${a.map(d => `<li><span>${d < 1000 ? d + ' m' : fr(d / 1000) + ' km'}</span><span>${tx(d / m * t)}</span></li>`).join('')}</ul>`; }
@@ -293,19 +298,20 @@ function charts() {
 // ---------- Fenêtres ----------
 const shut = '<button class="x" data-act="close" aria-label="Fermer">×</button>', sheet = (t, h) => { $('db').innerHTML = `<div class="top"><h2>${t}</h2>${shut}</div>${h}`; show(); }, show = () => { if (!$('dlg').open) $('dlg').showModal(); $('dlg').scrollTop = 0; };
 function openS(id) {
-  const s = find(id), d = S.done[id] || {}, z = zs(s), { list, mode } = repsOf(s);
-  U.fb = { id, t: d.t ? [...d.t] : list.map(() => 0), n: d.n ?? list.length, feel: [...(d.feel || [])], mode, list, tg: d.tg || list.map(x => target(x, z)), gr: groups(s) };
+  const s = find(id), d = S.done[id] || {}, z = zs(s), { list, mode: md } = repsOf(s), spt = s.test === 'sprint', mode = spt ? 'time' : md;
+  U.fb = { id, spt, t: d.t ? [...d.t] : list.map((x, i) => spt && !i && d.tv || 0), n: d.n ?? list.length, feel: [...(d.feel || [])], mode, list, tg: d.tg || list.map(x => target(x, z)), gr: groups(s) };
   $('db').innerHTML = `<div class="top"><h2>${esc(s.title)}</h2>${shut}</div><p class="mut">${cap1(DN[dow(s.date)])} ${fd(s.date)}</p>
 ${stepsH(s)}${['e', 'l'].includes(s.kind) ? '' : more('Échauffement', `<ol>${warm(s).map(x => `<li>${x}</li>`).join('')}</ol>`)}
 ${s.kind === 'c' && d.s ? vmBox({ ...d, km: d.km }, id, '') : ''}<h2>Mon retour</h2><div id="rp">${repH()}</div>
-${s.kind === 't' ? inp('xt', s.test === 'sprint' ? 'Meilleur 60 m, en secondes' : 'Distance en mètres sur les 6 min', d.tv || '', num + ' step="0.01"') : ''}${s.kind === 'c' ? `<div class="g3">${hmsIn(d.s || 0)}</div>` : ''}
-<div class="g2">${sel('xrpe', 'Effort sur 10', d.rpe || '', [['', 'Choisir'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(x => [x, x + ({ 1: ' très facile', 4: ' facile', 7: ' dur', 10: ' maximal' }[x] || '')])])}${inp('xkm', 'Distance totale (km)', d.km || '', num + ' step="0.01" placeholder="' + fr(kmS(s)) + '"')}</div>
-<div class="g3">${s.kind === 'c' ? '' : inp('xdur', 'Durée (min)', d.s ? Math.round(d.s / 60) : '', num)}${inp('xfc', 'FC moyenne', d.fc || '', num)}${inp('xfcm', 'FC max', d.fcm || '', num)}</div><p class="mut">${famOf(s) === 'sprint' || famOf(s) === 'cote' || ['z30', 'v200'].includes(s.type) ? 'Sur des efforts aussi courts, le cœur n’a pas le temps de suivre : j’enregistre la FC sans juger la séance avec.' : hrMax().v ? 'La montre affiche ces valeurs dans le résumé de l’activité.' : 'Pour que je m’en serve, indique ton âge ou ta FC max dans Progrès.'}</p>
+${s.test === 'six' ? inp('xt', 'Distance courue pendant les 6 min, en mètres', d.tv || '', num) : ''}${s.kind === 'c' ? `<div class="g3">${hmsIn(d.s || 0)}</div>` : ''}
+${easyK(s) ? `<div class="g2">${inp('xkm', 'Distance (km)', d.km || '', num + ' step="0.01" placeholder="' + fr(kmS(s)) + '"')}${inp('xdur', 'Durée (min)', d.s ? Math.round(d.s / 60) : '', num)}</div>` : ''}
+<div class="g2">${inp('xfc', 'FC moyenne', d.fc || '', num)}${s.test === 'six' || s.kind === 'c' ? inp('xfcm', 'FC max', d.fcm || '', num) : ''}${s.kind === 't' ? '' : sel('xrpe', 'Effort sur 10', d.rpe || '', [['', 'Choisir'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(x => [x, x + ({ 1: ' très facile', 4: ' facile', 7: ' dur', 10: ' maximal' }[x] || '')])])}</div><p class="mut">FC facultative : la moyenne de toute la sortie${easyK(s) || s.kind === 'c' ? '' : ', échauffement et repos compris'}, telle que la montre l’affiche.${!hrMax().v && easyK(s) ? ' Pour que je m’en serve, indique ton âge ou ta FC max dans Progrès.' : ''}</p>
 <label>Sensations</label><div class="chips">${FEEL.map(x => `<button data-feel="${x}" aria-pressed="${U.fb.feel.includes(x)}">${x}</button>`).join('')}</div>
 <p id="serr" role="alert"></p><div class="row"><button class="go" data-act="done">Enregistrer</button>${S.done[id] ? '<button data-act="undo">Marquer non faite</button>' : ''}</div>
 ${more('Déplacer ou retirer', `<div class="g2">${inp('xd', 'Nouvelle date', s.date, 'type="date"')}<button data-act="move">Déplacer</button></div><button data-act="skip">Retirer cette séance</button>`)}`;
   show();
 }
+const easyK = s => ['e', 'l'].includes(s.kind); // footing, sortie longue : distance et durée sont les données utiles
 // Passes regroupées comme dans la séance : un titre par bloc, et chaque ligne porte sa distance
 function groups(s) {
   const o = []; let i = 0;
@@ -321,10 +327,11 @@ const nameOf = i => { for (const g of U.fb.gr) for (const x of g.r) if (x.i === 
 const dec = i => U.fb.tg[i] < 20;
 function repH() {
   const F = U.fb; if (!F.mode) return '';
-  if (F.mode === 'count') return `<div class="g2"><label for="xn">Passes réussies sur ${F.list.length}<input id="xn" ${num} max="${F.list.length}" value="${F.n}"></label></div>`;
+  if (F.mode === 'count') return `<div class="rh"><h3>${F.gr.map(g => g.h).join(' + ')}</h3></div><p class="mut">${esc(F.list[0].l)}</p><label for="xn">Combien en as-tu réussi, sur ${F.list.length} ?<input id="xn" ${num} max="${F.list.length}" value="${F.n}"></label>`;
   const ut = i => dec(i) ? ' s' : F.mode === 'pace' ? ' /km' : '';
-  return `<p>${F.mode === 'pace' ? 'Ton allure sur chaque bloc, en min/km.' : dec(0) ? 'Ton temps en secondes, par exemple 8,4.' : 'Ton temps, par exemple 1:52 ou 152.'} Laisse vide une passe non faite.</p><button data-act="fill">Tout remplir avec la cible</button>${F.gr.map(g => `<section class="rg"><div class="rh"><h3>${g.sr || ''}${g.h}</h3><span>${g.one ? `cible ${tx(F.tg[g.r[0].i], dec(g.r[0].i))}${ut(g.r[0].i)}` : ''}</span></div>${g.l ? `<p class="mut">${esc(g.l)}</p>` : ''}<div class="reps">${g.r.map(({ i, q, k }) => `<div><label for="t${i}"><b>${q}</b>${k}</label><button data-st="${i}:-1" aria-label="${nameOf(i)}, plus rapide">-</button><input id="t${i}" data-t="${i}" type="text" inputmode="${dec(i) ? 'decimal' : 'text'}" autocomplete="off" aria-label="${nameOf(i)}" placeholder="${tx(F.tg[i], dec(i))}" value="${tx(F.t[i], dec(i))}"><button data-st="${i}:1" aria-label="${nameOf(i)}, plus lente">+</button><span id="g${i}">${gap(i)}</span></div>`).join('')}</div></section>`).join('')}`;
+  return `<p>${F.mode === 'pace' ? 'Ton allure sur chaque bloc, en min/km.' : dec(0) ? 'Ton temps en secondes, par exemple 8,4.' : 'Ton temps, par exemple 1:52 ou 152.'} ${F.spt ? 'Je garde le meilleur des deux.</p>' : 'Laisse vide une passe non faite.</p><button data-act="fill">Tout remplir avec la cible</button>'}${F.gr.map(g => `<section class="rg"><div class="rh"><h3>${g.sr || ''}${g.h}</h3><span>${g.one ? `cible ${tx(F.tg[g.r[0].i], dec(g.r[0].i))}${ut(g.r[0].i)}` : ''}</span></div>${g.l ? `<p class="mut">${esc(g.l)}</p>` : ''}<div class="reps">${g.r.map(({ i, q, k }) => `<div><label for="t${i}"><b>${q}</b>${k}</label><button data-st="${i}:-1" aria-label="${nameOf(i)}, plus rapide">-</button><input id="t${i}" data-t="${i}" type="text" inputmode="${dec(i) ? 'decimal' : 'text'}" autocomplete="off" aria-label="${nameOf(i)}" placeholder="${tx(F.tg[i], dec(i))}" value="${shown(i)}"><button data-st="${i}:1" aria-label="${nameOf(i)}, plus lente">+</button><span id="g${i}">${gap(i)}</span></div>`).join('')}</div></section>`).join('')}`;
 }
+const shown = i => { const t = U.fb.t[i]; return t && dec(i) ? fr(t, 2) : tx(t); }; // les centièmes saisis sont gardés
 const gap = i => { const F = U.fb, d = F.t[i] - F.tg[i]; return !F.t[i] ? '' : Math.abs(d) < (dec(i) ? .05 : .5) ? 'pile' : (d > 0 ? '+' : '-') + fr(Math.abs(d), dec(i) ? 1 : 0) + ' s'; };
 function openLib(t) {
   const L = level(S.tests, 2000, now()) || 25, s = make(t, .4, zones(S.tests, now(), S.adj), { lim: 75, cap: 99, vma: v6(L), km: t === 'long' ? Math.max(6, from0().longest) : 5 }); U.lib = s;
@@ -398,15 +405,16 @@ const act = {
   resume() { const to = $('to').value || now(), q = S.pause; if (to <= q.from) { S.pause = null; return saveR(); } const r = resume(cur ? cur.weeks : [], S.done, q.from, to, q.why, cur && !cur.libre ? cur.p.race : ''); if (r.slow) ['sprint', 'vmac', 'vmal', 'seuil', 'race'].forEach(k => S.pf[k] = clamp((S.pf[k] || 1) * (1 + (k === 'sprint' ? r.slow / 2 : r.slow)), .88, 1.15)); r.drop.forEach(i => S.skip[i] = 1); S.seen[addD(monday(to), -7)] = 1; S.pause = null; S.msg = `${r.off} jour${r.off > 1 ? 's' : ''} d’arrêt. ${r.txt} ${r.race}`; saveR(); scrollTo(0, 0); },
   fill() { const F = U.fb; F.t = F.tg.map((x, i) => dec(i) ? Math.round(x * 10) / 10 : Math.round(x)); $('rp').innerHTML = repH(); },
   done() {
-    const F = U.fb, id = F.id, s = find(id), rpe = +$('xrpe').value || 0, date = s.date <= now() ? s.date : now(), tv = s.kind === 't' ? +$('xt').value || 0 : 0, z = zs(s);
+    const F = U.fb, id = F.id, s = find(id), rpe = +$('xrpe')?.value || 0, date = s.date <= now() ? s.date : now(), tv = F.spt ? Math.min(...F.t.filter(Boolean), 1e9) % 1e9 : s.kind === 't' ? +$('xt').value || 0 : 0, z = zs(s);
     if (F.mode === 'time' || F.mode === 'pace') { const b = F.t.findIndex((x, i) => x && (x < F.tg[i] * .6 || x > F.tg[i] * 2)); if (b >= 0) return $('serr').textContent = `${nameOf(b)} : ${tx(F.t[b], dec(b))} semble faux. Écris par exemple ${tx(F.tg[b], dec(b))}.`; }
+    if (s.kind === 't' && !tv) return $('serr').textContent = F.spt ? 'Note le temps d’au moins un des deux sprints.' : 'Note la distance courue pendant les 6 minutes.';
     if (!rpe && s.kind !== 't') return $('serr').textContent = 'Choisis ton effort sur 10 : il compte autant que les temps.';
     if (tv) { S.tests = S.tests.filter(t => t.from !== id); const e = addTest(s.test === 'sprint' ? { type: 'sprint', m: 60, s: tv, date, from: id } : { type: 'six', m: tv, s: 360, date, from: id }); if (e) return $('serr').textContent = e; }
-    const [fc, fcm, he] = hrIn(); if (he) return $('serr').textContent = he;
+    const [fc, fcm, he] = hrIn(S.done[id]?.fcm); if (he) return $('serr').textContent = he;
     const cs = s.kind === 'c' ? hmsV() : 0; if (cs) { S.tests = S.tests.filter(t => t.from !== id); const e = addTest({ type: 'race', m: s.bl[0].s[0].m, s: cs, date, from: id }); if (e) return $('serr').textContent = e; }
     const n = F.mode === 'count' ? +$('xn').value || 0 : F.t.filter(Boolean).length, fam = famOf(s), old = S.done[id], had = F.mode === 'count' || F.t.some(Boolean);
     let an = analyse(s, { t: F.t, n, rpe, feel: F.feel, fc, fcm, hm: hrMax().v }, z, S.last[fam]?.id === id ? null : S.last[fam]); if (old?.an?.st === 'ok') an = null; // déjà appliqué, on n'ajuste pas deux fois
-    S.done[id] = { date, km: +$('xkm').value || +kmS(s).toFixed(1), rpe, feel: F.feel, n, tv, fc, fcm, s: cs || (+$('xdur')?.value || 0) * 60, ...(cs ? { max: true } : {}), ...(F.mode && F.mode !== 'count' ? { t: F.t, tg: F.tg, m: F.mode === 'time' ? F.list.map(x => x.l === 'Lancé à fond' ? 0 : x.m) : [] } : {}), an: an || (old?.an?.st === 'ok' ? old.an : null) };
+    S.done[id] = { date, km: +$('xkm')?.value || (s.kind === 'c' ? s.bl[0].s[0].m / 1000 : +(kmS(s) - (F.mode === 'time' && had ? F.list.reduce((a, x, i) => a + (F.t[i] ? 0 : x.m), 0) / 1000 : 0)).toFixed(1)), rpe, feel: F.feel, n, tv, fc, fcm, s: cs || ($('xdur') ? (+$('xdur').value || 0) * 60 : old?.s || 0), ...(cs ? { max: true } : {}), ...(F.mode && F.mode !== 'count' ? { t: F.t, tg: F.tg, m: F.mode === 'time' ? F.list.map(x => x.l === 'Lancé à fond' ? 0 : x.m) : [] } : {}), an: an || (old?.an?.st === 'ok' ? old.an : null) };
     if (an && (had || fc)) S.last[fam] = { id, code: an.code }; save(); render();
     if (an) { $('db').innerHTML = `<div class="top"><h2>Séance enregistrée</h2>${shut}</div>${propH(an, 's:' + id)}`; $('dlg').scrollTop = 0; } else $('dlg').close();
   },
@@ -421,7 +429,7 @@ addEventListener('click', e => {
   else if (d.delh) { if (armed !== d.delh) { armed = d.delh; b.textContent = 'Confirmer la suppression'; return; } armed = ''; const k = d.delh[0], i = d.delh.slice(2); if (k === 'l') { S.log = S.log.filter(x => x.id !== i); S.tests = S.tests.filter(t => t.from !== i); } if (k === 'p') S.past.splice(+i, 1); if (k === 't') S.tests = S.tests.filter(t => t.id !== i); $('dlg').close(); saveR(); }
   else if (d.ease) { const [i, n] = d.ease.split(':'), x = S.log.find(q => q.id === i); if (+n) todo().filter(s => diffD(x.date, s.date) < +n && HARD.concat('test').includes(famOf(s))).forEach(s => soften(s, .7)); S.seen[i] = 1; saveR(); }
   else if (d.ok) decide(d.ok, 1); else if (d.no) decide(d.no, 0);
-  else if (d.st) { const [i, k] = d.st.split(':').map(Number), F = U.fb, q = dec(i) ? .1 : 1; F.t[i] = Math.max(1, (F.t[i] || Math.round(F.tg[i] / q) * q) + (F.t[i] ? k * q : 0)); $('t' + i).value = tx(F.t[i], dec(i)); $('g' + i).textContent = gap(i); }
+  else if (d.st) { const [i, k] = d.st.split(':').map(Number), F = U.fb, q = dec(i) ? .1 : 1; F.t[i] = Math.round(Math.max(1, (F.t[i] || Math.round(F.tg[i] / q) * q) + (F.t[i] ? k * q : 0)) * 100) / 100; $('t' + i).value = shown(i); $('g' + i).textContent = gap(i); }
   else if (d.feel) { const F = U.fb.feel, i = F.indexOf(d.feel); i < 0 ? F.push(d.feel) : F.splice(i, 1); b.setAttribute('aria-pressed', i < 0); }
   else if (d.seg) { const [k, v] = d.seg.split(':'); if (k === 'pv') U.pv = v; if (k === 'mode') S.mode = v; if (k === 'open') S.f.open = v === 'o'; if (k === 'by') S.f.by = v; if (k === 'tg') S.f.tg = v; saveR(); }
   else if (d.cm) { const m = s2d((U.cm || now().slice(0, 7)) + '-01'); m.setMonth(m.getMonth() + +d.cm); U.cm = d2s(m).slice(0, 7); U.cd = ''; render(); } else if (d.cd) { U.cd = d.cd; render(); }
@@ -444,7 +452,7 @@ addEventListener('input', e => {
 });
 addEventListener('change', e => {
   const t = e.target, m = /^s([ct])(\d)$/.exec(t.id); if (m) { S.f.slots[+m[2]] = m[1] === 'c' ? [t.value, ''] : [S.f.slots[+m[2]][0], t.value]; return saveR(); }
-  if (t.dataset.t) { t.value = tx(U.fb.t[+t.dataset.t], dec(+t.dataset.t)); return; }
+  if (t.dataset.t) { t.value = shown(+t.dataset.t); return; }
   if (t.type === 'date' && S.tab === 'creer' || ['hr', 'other', 'age'].includes(t.id)) render();
 });
 function render() {
